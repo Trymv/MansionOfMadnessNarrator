@@ -1,4 +1,5 @@
 from mom_narrator.screen_text import ScreenText
+from mom_narrator.text_corrections import fix_misread_punctuation
 from mom_narrator.settings import DEFAULT_IGNORED_BUTTON_LABELS, Settings, reset_to_defaults, settings_from_dictionary
 from mom_narrator.speech_planner import (
     CheckPart, ReadingMode, Speaker, SpeechOptions, Voice, plan_speech, resolve_voice, split_into_sentences,
@@ -214,3 +215,11 @@ def test_reset_to_defaults_changes_the_same_settings_object():
                                          "edge_male_voice": "en-US-GuyNeural", "hotkeys": {"read_male": "n"}})
     reset_to_defaults(settings)
     assert settings == Settings()
+
+
+def test_skill_test_after_a_doubled_parenthesis_still_gets_its_pause():
+    segments = plan(fix_misread_punctuation("Bracing your hands on your knees, you gasp for breath ((Strength; 2). "
+                                            "If you pass, cool air fills your chest."))
+    assert [segment.text for segment in segments][:2] == [
+        "Bracing your hands on your knees, you gasp for breath", "(Strength; 2).",
+    ]

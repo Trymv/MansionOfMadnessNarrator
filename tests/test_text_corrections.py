@@ -38,3 +38,7 @@ def test_full_stop_before_a_small_letter_is_dropped():
     assert fix_misread_punctuation("find yourself mumbling. unfamiliar words.") == \
         "find yourself mumbling unfamiliar words."
     assert fix_misread_punctuation("keeps the key in his... wait") == "keeps the key in his... wait"
+
+def test_doubled_parenthesis_before_a_skill_test_is_made_single():
+    assert fix_misread_punctuation("you gasp for breath ((Strength; 2). If") == "you gasp for breath (Strength; 2). If"
+    assert fix_misread_punctuation("for breath ( (Strength; 2).") == "for breath (Strength; 2)."

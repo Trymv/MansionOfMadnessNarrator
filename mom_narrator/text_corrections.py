@@ -31,6 +31,8 @@ COUNT_AFTER_VERB_PATTERN = re.compile(rf"\b((?i:{COUNTING_VERBS})\s+){ONE_LOOKAL
 
 # Skill names that the icon detector puts in the text, as in "(Observation)" or "(Will; 2)".
 SKILL_NAMES = "Strength|Agility|Observation|Lore|Influence|Will"
+# Two overlapping OCR pieces can both hold the "(" before an icon: "breath ((Strength; 2)".
+DOUBLED_OPENING_PARENTHESIS_PATTERN = re.compile(r"\(\s*\(")
 # The "(" right before an icon is often lost: "meaning Lore; 1)" -> "meaning (Lore; 1)".
 SKILL_TEST_WITHOUT_PARENTHESIS_PATTERN = re.compile(rf"(?<![(\w])\b({SKILL_NAMES})(?=(?:;\s*\w{{1,2}})?\s*\))")
 # OCR sometimes adds a full stop at the end of a line ("mumbling. unfamiliar words"). A sentence never
@@ -46,5 +48,6 @@ def fix_misread_numbers(text: str) -> str:
 
 
 def fix_misread_punctuation(text: str) -> str:
+    text = DOUBLED_OPENING_PARENTHESIS_PATTERN.sub("(", text)
     text = SKILL_TEST_WITHOUT_PARENTHESIS_PATTERN.sub(r"(\g<1>", text)
     return STRAY_FULL_STOP_PATTERN.sub("", text)
