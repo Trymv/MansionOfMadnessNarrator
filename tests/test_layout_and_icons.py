@@ -88,3 +88,14 @@ def test_paragraph_after_a_blank_line_belongs_to_the_text_but_buttons_do_not():
     assert [row.plain_text for row in layout.main_block.rows][-1] == "Then flip the Spell you attacked with."
     assert build_block_text(layout.main_block, [[]] * 4).endswith("your mind.\n\nThen flip the Spell you attacked with.")
     assert [block.rows[0].plain_text for block in layout.button_blocks] == ["Continue"]
+
+def test_a_small_blank_line_still_starts_a_new_paragraph():
+    """The blank line before "Then flip ..." can measure smaller in a live capture than in a screenshot."""
+    lines = [
+        TextLine("to the Spell's damage. If you fail, your speech begins to trail off", 792, 180, 1719, 230),
+        TextLine("and the words leave your mind.", 1017, 223, 1484, 262),
+        TextLine("Then flip the Spell you attacked with.", 978, 283, 1530, 329),
+        TextLine("Continue", 1181, 433, 1330, 480),
+    ]
+    layout = find_dialog_layout(lines, IMAGE_HEIGHT)
+    assert build_block_text(layout.main_block, [[]] * 3).endswith("your mind.\n\nThen flip the Spell you attacked with.")

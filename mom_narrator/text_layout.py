@@ -15,8 +15,10 @@ MAXIMUM_ROW_GAP_IN_LINE_HEIGHTS = 4.0
 # A word-less piece (such as "; 2)." after an icon) must almost touch the text it continues;
 # the gap can hold an icon, which is about one line height wide.
 MAXIMUM_FRAGMENT_GAP_IN_LINE_HEIGHTS = 2.0
-# Lines in one paragraph sit almost on top of each other; buttons are separated by more.
-MAXIMUM_PARAGRAPH_LINE_GAP_IN_LINE_HEIGHTS = 0.6
+# Lines in one paragraph overlap slightly (gaps of -0.3 to -0.04 line heights in the game's dialogs); a blank
+# line between paragraphs leaves a gap of 0.66-0.72. The limit sits halfway, so small differences between
+# screenshots cannot move a paragraph break to the wrong side.
+MAXIMUM_PARAGRAPH_LINE_GAP_IN_LINE_HEIGHTS = 0.3
 # A paragraph after a blank line ("Then flip the Spell you attacked with.") starts about 0.7 line heights
 # below the text; the closest buttons in the game's dialogs are 1.1 or more line heights away.
 MAXIMUM_PARAGRAPH_BREAK_IN_LINE_HEIGHTS = 0.95
