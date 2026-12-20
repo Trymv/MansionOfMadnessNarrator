@@ -73,11 +73,6 @@ STORYTELLER_VOICES = {
     "en-US-MichelleNeural", "en-US-AriaNeural", "en-US-ChristopherNeural", "en-US-EricNeural", "en-US-GuyNeural",
     "en-US-RogerNeural", "en-US-SteffanNeural",
 }
-BRITISH_FEMALE_VOICE = "en-GB-HollieNeural"
-BRITISH_MALE_VOICE = "en-GB-OliverNeural"
-# A slightly slower pace and a little more time between sentences give a told-story rhythm.
-STORYTELLER_SPEECH_RATE_PERCENT = -10
-STORYTELLER_SENTENCE_PAUSE_SECONDS = 0.2
 
 
 def describe_voice(voice_name: str) -> str:
@@ -152,14 +147,6 @@ def reset_to_defaults(settings: Settings) -> None:
     default_settings = Settings()
     for settings_field in fields(Settings):
         setattr(settings, settings_field.name, getattr(default_settings, settings_field.name))
-
-
-def use_british_storyteller_voices(settings: Settings) -> None:
-    settings.edge_female_voice = BRITISH_FEMALE_VOICE
-    settings.edge_male_voice = BRITISH_MALE_VOICE
-    settings.tts_engine = "edge"
-    settings.speech_rate_percent = STORYTELLER_SPEECH_RATE_PERCENT
-    settings.sentence_pause_seconds = max(settings.sentence_pause_seconds, STORYTELLER_SENTENCE_PAUSE_SECONDS)
 
 
 def load_settings(settings_directory: Path = None) -> Settings:

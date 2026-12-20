@@ -13,10 +13,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from .hotkeys import describe_hotkey
-from .settings import (
-    FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, Settings, describe_voice, reset_to_defaults,
-    use_british_storyteller_voices,
-)
+from .settings import FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, Settings, describe_voice, reset_to_defaults
 from .speech_planner import Voice
 
 WINDOW_TITLE = "MoM Narrator"
@@ -117,11 +114,6 @@ class NarratorWindow:
         for widget in self._settings_frame.winfo_children():
             widget.destroy()
         self._build_settings_widgets()
-
-    def _use_british_storyteller_voices(self) -> None:
-        use_british_storyteller_voices(self._settings)
-        self._save_and_rebuild_settings_widgets()
-        self.show_status("British voices chosen, at a slower storytelling pace. Press Preview to hear them.")
 
     def _confirm_and_reset_settings(self) -> None:
         is_confirmed = messagebox.askyesno(
@@ -285,14 +277,8 @@ class NarratorWindow:
         frame.pack(fill=tk.X, pady=(10, 0))
         self._build_engine_choice(frame)
         ttk.Label(frame, text="Natural voices (lower depth = darker voice):").pack(anchor=tk.W, pady=(6, 0))
-        self._add_voice_picker(frame, Voice.FEMALE)
         self._add_voice_picker(frame, Voice.MALE)
-        storyteller_row = ttk.Frame(frame)
-        storyteller_row.pack(fill=tk.X, pady=(8, 0))
-        ttk.Button(storyteller_row, text="British storyteller",
-                   command=self._use_british_storyteller_voices).pack(side=tk.LEFT)
-        ttk.Label(storyteller_row, text="Hollie and Oliver, a little slower", foreground="gray").pack(
-            side=tk.LEFT, padx=8)
+        self._add_voice_picker(frame, Voice.FEMALE)
 
     def _build_log(self, parent: ttk.Frame) -> None:
         frame = ttk.LabelFrame(parent, text="What was read", padding=4)

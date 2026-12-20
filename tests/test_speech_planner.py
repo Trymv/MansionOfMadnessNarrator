@@ -2,7 +2,6 @@ from mom_narrator.screen_text import ScreenText
 from mom_narrator.text_corrections import fix_misread_punctuation
 from mom_narrator.settings import (
     DEFAULT_IGNORED_BUTTON_LABELS, Settings, describe_voice, reset_to_defaults, settings_from_dictionary,
-    use_british_storyteller_voices,
 )
 from mom_narrator.speech_planner import (
     CheckPart, ReadingMode, Speaker, SpeechOptions, Voice, plan_speech, resolve_voice, split_into_sentences,
@@ -242,10 +241,3 @@ def test_voices_get_readable_names():
     assert describe_voice("en-US-MichelleNeural") == "Michelle (American, storyteller)"
     assert describe_voice("custom") == "custom"
 
-
-def test_british_storyteller_voices_choose_british_voices_at_a_slower_pace():
-    settings = Settings(sentence_pause_seconds=0.5, tts_engine="system")
-    use_british_storyteller_voices(settings)
-    assert (settings.edge_female_voice, settings.edge_male_voice, settings.tts_engine) == (
-        "en-GB-HollieNeural", "en-GB-OliverNeural", "edge")
-    assert (settings.speech_rate_percent, settings.sentence_pause_seconds) == (-10, 0.5)

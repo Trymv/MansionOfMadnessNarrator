@@ -101,14 +101,10 @@ python -m venv .venv
 - **System voices (offline)** uses the voices installed on your computer: Windows speech voices, or eSpeak NG on Linux.
   If the online voices fail, the app switches to these automatically for a minute.
 
-In the window's **Voices** box you can pick the woman's and the man's voice, set each one's **depth** (lower is
+In the window's **Voices** box you can pick the man's and the woman's voice, set each one's **depth** (lower is
 darker) and press **Preview** to hear it. Each voice shows its accent, and "storyteller" marks the voices Microsoft
 made for reading novels (all of them American). The list leaves out Microsoft's "Multilingual" voices on purpose: they
 take 2 to 8 seconds to start speaking.
-
-**British storyteller** picks the British voices Hollie and Oliver (the only natural British voices Microsoft offers),
-sets the speed to -10% and gives at least 0.2 s between sentences, for a told-story pace. Change any of these
-afterwards as you like.
 
 On Windows, add more offline voices in *Settings > Time & language > Speech > Manage voices*. If no male voice is
 installed, a female voice with a lowered pitch is used for the man's voice.
