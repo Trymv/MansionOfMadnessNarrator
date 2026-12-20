@@ -1,0 +1,179 @@
+# MoM Narrator
+
+A small helper you keep open next to the Steam app of **Mansions of Madness (Second Edition)**.
+Press a key while playing and it reads the story text on screen out loud.
+
+It takes a screenshot, finds the dialog text with offline OCR, and speaks it with a woman's or a man's voice.
+
+> Unofficial fan project. It is not made by or affiliated with Fantasy Flight Games.
+
+## Keys
+
+| Key | What it does |
+| --- | --- |
+| **G** | Read with a woman's voice. Pressing it again while reading does nothing. |
+| **B** | Read with a man's voice. Pressing it again while reading does nothing. |
+| **R** | Read with a man's voice (or a woman's: choose it in the window). Quoted speech uses a woman's voice when the text says a woman or girl is speaking, and a man's when it says a man is; otherwise the chosen voice. |
+| **P** | Pause. Press **P** again to resume with the same voice, or **G**, **B** or **R** to resume with that voice instead. A sentence that was cut off starts again from its beginning. |
+| **S** | Stop. The next read takes a new screenshot and starts from the beginning. |
+| **F** | At a pass/fail check: read only the "If you fail..." part (see below). |
+
+### Pass/fail checks
+
+When the text has a test with two outcomes ("If you pass, ... If you fail, ..."), reading stops just before
+"If you pass" and waits for you to roll. Then press **R** to hear only the pass part, or **F** to hear only the
+fail part (and any choices after it). **S** stops. The outcome is read in the voice you started reading with.
+Untick **Stop on pass/fail checks** in the window to read everything straight through.
+
+By default keys only work while the game window (or the MoM Narrator window) has focus, so typing
+in other programs does not trigger anything. You can turn this off in the window.
+
+## What gets read
+
+- The main dialog text.
+- Sentences that start with "Place ..." (such as "Place a Search token as indicated.") are skipped.
+  Tick **Read placement** in the window to read them. Placing an item ("Place the Knife Common Item as
+  indicated.") is always read; the rules reminder after it ("An investigator can pick up an Item ...") is
+  only read with **Read placement** on.
+- Buttons are only read in conversations, that is when the text or a choice has quoted speech. Conversation
+  choices (like *"Are you okay?"* / *"Where is Mr. Vanderbilt?"* / *Ignore him.*) are read after the text,
+  with a short pause before each one. Other buttons, such as monster attack outcomes or an item's *Read.*, are
+  not read, and *Continue*, *Cancel*, *Search*, *Reveal* and similar are never read.
+- Skill icons inside the text are read by name, for example "Suffer 2 Damage (Agility negates)", after a pause
+  as long as a full stop. The tile-set icon after tile names is recognised and skipped.
+- A semicolon gets the same pause as a full stop (not the one in a skill test such as "(Will; 2)").
+- **Comma pause** (off by default): a pause at a comma before a short ending of one or two words, as in
+  "The creature lurches to the ground, dead." Commas before longer clauses are left to the voice.
+
+## Install and run
+
+### Windows
+
+1. Install [Python](https://www.python.org/downloads/) 3.9 or newer (tick "Add python.exe to PATH").
+2. Double-click `run_windows.bat`. It copies the app to `%LOCALAPPDATA%\mom-narrator\app`, installs what it needs
+   (a few minutes the first time), puts a **MoM Narrator** shortcut on your desktop and starts the app.
+   If setup fails or gets interrupted, just run the file again.
+3. From then on, start the app with the desktop shortcut. The downloaded folder is no longer needed.
+
+### Updating
+
+Download the new version and double-click its `run_windows.bat` (Linux: `run_linux.sh`). It closes the app if it
+is running, replaces the old app files, reinstalls packages only if the new version needs different ones, and
+starts the new version. Your settings are kept: they are stored separately, in `%APPDATA%\mom-narrator`
+(Linux: `~/.config/mom-narrator`), which the update never touches.
+
+### Linux
+
+```sh
+sudo apt install python3 python3-venv python3-tk xdotool espeak-ng   # or your distro's equivalents
+sh run_linux.sh
+```
+
+This copies the app to `~/.local/share/mom-narrator/app`, installs what it needs, adds **MoM Narrator** to the
+applications menu and the desktop, and starts it.
+
+Linux notes:
+
+- Global keys and screenshots need an **X11** session (or XWayland for the game). Pure Wayland sessions
+  block programs from reading keys and the screen of other programs.
+- `xdotool` lets the app find the game window; without it, keys always work and the whole monitor is read.
+- `espeak-ng` is only needed for offline voices.
+
+### Manual install (any system)
+
+```sh
+python -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt      # Windows: .venv\Scripts\python
+.venv/bin/python -m mom_narrator
+```
+
+## Voices
+
+- **Natural voices (online)**, the default, uses Microsoft's neural voices through
+  [edge-tts](https://github.com/rany2/edge-tts). It needs an internet connection and sends the text being read to
+  Microsoft's speech service. Defaults: `en-US-MichelleNeural` (woman) and `en-US-BrianNeural` (man), both
+  slightly lowered for a darker storyteller sound. Speech starts playing while the rest of the sentence is still
+  arriving.
+- **System voices (offline)** uses the voices installed on your computer: Windows speech voices, or eSpeak NG on Linux.
+  If the online voices fail, the app switches to these automatically for a minute.
+
+In the window's **Voices** box you can pick the woman's and the man's voice, set each one's **depth** (lower is
+darker) and press **Preview** to hear it. The list leaves out Microsoft's "Multilingual" voices on purpose: they take
+2 to 8 seconds to start speaking.
+
+On Windows, add more offline voices in *Settings > Time & language > Speech > Manage voices*. If no male voice is
+installed, a female voice with a lowered pitch is used for the man's voice.
+
+## Settings
+
+The window has the common settings. **Open settings folder** opens `settings.json` for the rest
+(close the app before editing it):
+
+| Setting | Meaning |
+| --- | --- |
+| `hotkeys` | The six keys. |
+| `stop_on_pass_fail_checks` | Wait at pass/fail checks (also in the window). |
+| `auto_narrator_voice` | `"male"` or `"female"`: the **R** key's voice (also in the window). |
+| `edge_female_voice`, `edge_male_voice` | Online voice names (also in the window). Any name from `edge-tts --list-voices` works. |
+| `edge_female_pitch_hz`, `edge_male_pitch_hz` | Voice depth in Hz (also in the window). Negative is darker. |
+| `sentence_pause_seconds` | Change to the pause between sentences (also in the window). 0 is the voice's own pause, above 0 adds silence, below 0 (down to -1) trims the silence the voice leaves between sentences. |
+| `system_female_voice`, `system_male_voice` | Part of an offline voice's name, such as `Zira` or `George`. Empty picks one automatically. |
+| `game_window_title` | Part of the game's window title, used to find the game window. |
+| `monitor_index` | Which monitor to read when the game window is not found (1 is the main monitor). |
+| `comma_pause_seconds` | Silence at a comma before a short ending of one or two words (also in the window). 0 (default) is off. |
+| `button_pause_seconds` | Pause before each conversation choice. |
+| `ignored_button_labels` | Button labels that are never read. |
+
+The settings folder is `%APPDATA%\mom-narrator` on Windows and `~/.config/mom-narrator` on Linux.
+It also holds `mom-narrator.log`, which shows the text that was recognised. If the app ever closes by
+itself, the log also records where it crashed; please include it when reporting the problem.
+
+## Tips
+
+- Run the game in *windowed* or *borderless fullscreen* mode. Exclusive fullscreen can make screenshots come out black.
+- To check what would be read from a screenshot, without speaking:
+  `python tools/read_image.py screenshot.png`
+
+## Adding icons
+
+The Will and Agility icons were cut from real game screenshots. The Strength, Observation, Lore and Influence
+templates come from the small character-sheet picture and have not been tested against in-game text yet.
+If one of those icons is not read, take a screenshot where it appears and make a better template from it:
+
+```sh
+python tools/make_icon_template.py screenshot.png LEFT TOP RIGHT BOTTOM strength__2
+```
+
+`LEFT TOP RIGHT BOTTOM` are pixel coordinates of a box around just the icon (any image editor shows them).
+The name before `__` is what gets spoken. A name starting with `_` marks an icon that should be ignored.
+Templates go in `assets/icons`.
+
+## Development
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pytest tests
+```
+
+| Module | Job |
+| --- | --- |
+| `mom_narrator/app.py` | Wires everything together. |
+| `hotkeys.py` | Global keys (pynput). |
+| `reader_controller.py` | Read, pause, resume and stop state machine. |
+| `screen_capture.py`, `active_window.py` | Screenshot of the game window. |
+| `ocr_engine.py` | Text recognition with RapidOCR (offline, installed with pip). |
+| `text_layout.py` | Finds the dialog text and its buttons among everything on screen. |
+| `icon_detector.py`, `row_text.py` | Finds inline skill icons and puts their names in the text. |
+| `text_corrections.py` | Fixes numbers OCR read as letters, such as "suffer I Horror". |
+| `speech_planner.py` | Sentences and comma clauses, placement filter, conversation choices, and who speaks quotes. |
+| `tts_engines.py`, `audio_stream.py`, `audio_player.py` | Speech synthesis and playback, streamed as it arrives. |
+| `silence_trimmer.py` | Shortens the silence between sentences. |
+| `gui.py`, `single_instance.py` | The window; only one copy of the app runs at a time. |
+
+## License
+
+MIT, see [LICENSE](LICENSE).
+
+This is an unofficial fan-made helper. It is not affiliated with or endorsed by Fantasy Flight Games, the
+publisher of Mansions of Madness. The small skill-icon images in `assets/icons` are cut from the game's
+screen and are used only to recognise those icons.

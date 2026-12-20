@@ -1,0 +1,134 @@
+"""User settings, stored as JSON in the user's config folder."""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sys
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+from typing import Any, Dict, List
+
+LOGGER = logging.getLogger(__name__)
+
+SETTINGS_FILE_NAME = "settings.json"
+
+DEFAULT_IGNORED_BUTTON_LABELS = [
+    "continue", "cancel", "search", "reveal", "explore", "attack", "evade",
+    "ok", "okay", "close", "confirm", "back", "done", "next", "resolve",
+    "trade", "interact", "use", "end phase", "accept", "decline",
+]
+
+
+def get_settings_directory() -> Path:
+    if sys.platform == "win32":
+        base_directory = Path(os.environ.get("APPDATA", str(Path.home())))
+    else:
+        base_directory = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+    return base_directory / "mom-narrator"
+
+
+@dataclass
+class HotkeySettings:
+    read_female: str = "g"
+    read_male: str = "b"
+    pause: str = "p"
+    stop: str = "s"
+    # Also chooses the pass part of a pass/fail check.
+    read_auto: str = "r"
+    read_fail: str = "f"
+
+
+CURRENT_SETTINGS_VERSION = 4
+# Settings saved before these versions get the change listed in _upgrade_old_settings.
+VOICE_DEFAULTS_CHANGED_IN_VERSION = 3
+COMMA_PAUSE_DEFAULT_CHANGED_IN_VERSION = 4
+DEFAULT_FEMALE_VOICE = "en-US-MichelleNeural"
+DEFAULT_MALE_VOICE = "en-US-BrianNeural"
+# Defaults of older versions. Settings saved with them move to the current defaults; Sonia and Ryan
+# have also been removed from Microsoft's list of online voices.
+REPLACED_DEFAULT_VOICES = {
+    "en-GB-SoniaNeural": DEFAULT_FEMALE_VOICE, "en-US-AvaNeural": DEFAULT_FEMALE_VOICE,
+    "en-GB-RyanNeural": DEFAULT_MALE_VOICE, "en-US-ChristopherNeural": DEFAULT_MALE_VOICE,
+}
+
+# Online voices offered in the window. Multilingual voices are left out: they take 2-8 seconds to start.
+FEMALE_VOICE_CHOICES = [
+    "en-US-MichelleNeural", "en-US-AvaNeural", "en-US-AriaNeural", "en-US-EmmaNeural", "en-US-JennyNeural",
+    "en-GB-HollieNeural", "en-AU-NatashaNeural", "en-IE-EmilyNeural", "en-CA-ClaraNeural", "en-NZ-MollyNeural",
+]
+MALE_VOICE_CHOICES = [
+    "en-US-BrianNeural", "en-US-ChristopherNeural", "en-US-AndrewNeural", "en-US-GuyNeural", "en-US-EricNeural",
+    "en-US-SteffanNeural", "en-US-RogerNeural", "en-GB-OliverNeural", "en-IE-ConnorNeural", "en-CA-LiamNeural",
+]
+
+
+@dataclass
+class Settings:
+    settings_version: int = CURRENT_SETTINGS_VERSION
+    read_placement: bool = False
+    stop_on_pass_fail_checks: bool = True
+    # The R key's voice ("male" or "female") for narration; quotes still follow the speaker's gender.
+    auto_narrator_voice: str = "male"
+    only_when_game_focused: bool = True
+    game_window_title: str = "Mansions of Madness"
+    tts_engine: str = "edge"
+    edge_female_voice: str = DEFAULT_FEMALE_VOICE
+    edge_male_voice: str = DEFAULT_MALE_VOICE
+    # Lower pitch (negative Hz) makes the online voices sound darker.
+    edge_female_pitch_hz: int = -3
+    edge_male_pitch_hz: int = -6
+    system_female_voice: str = ""
+    system_male_voice: str = ""
+    speech_rate_percent: int = 0
+    sentence_pause_seconds: float = 0.0
+    # Silence at each comma, shorter than the pause after a full stop. 0 leaves commas to the voice.
+    comma_pause_seconds: float = 0.0
+    button_pause_seconds: float = 0.5
+    monitor_index: int = 1
+    ignored_button_labels: List[str] = field(default_factory=lambda: list(DEFAULT_IGNORED_BUTTON_LABELS))
+    hotkeys: HotkeySettings = field(default_factory=HotkeySettings)
+
+
+def _keep_known_keys(values: Dict[str, Any], dataclass_type: type) -> Dict[str, Any]:
+    known_names = {dataclass_field.name for dataclass_field in fields(dataclass_type)}
+    return {name: value for name, value in values.items() if name in known_names}
+
+
+def _upgrade_old_settings(settings: Settings) -> None:
+    if settings.settings_version < VOICE_DEFAULTS_CHANGED_IN_VERSION:
+        settings.edge_female_voice = REPLACED_DEFAULT_VOICES.get(settings.edge_female_voice, settings.edge_female_voice)
+        settings.edge_male_voice = REPLACED_DEFAULT_VOICES.get(settings.edge_male_voice, settings.edge_male_voice)
+    if settings.settings_version < COMMA_PAUSE_DEFAULT_CHANGED_IN_VERSION:
+        # The comma pause now only applies before a short ending, so earlier trial values start over at 0.
+        settings.comma_pause_seconds = 0.0
+    settings.settings_version = CURRENT_SETTINGS_VERSION
+
+
+def settings_from_dictionary(values: Dict[str, Any]) -> Settings:
+    settings_values = _keep_known_keys(values, Settings)
+    hotkey_values = settings_values.pop("hotkeys", {}) or {}
+    settings_values.setdefault("settings_version", 1)
+    settings = Settings(**settings_values)
+    settings.hotkeys = HotkeySettings(**_keep_known_keys(hotkey_values, HotkeySettings))
+    if settings.settings_version < CURRENT_SETTINGS_VERSION:
+        _upgrade_old_settings(settings)
+    return settings
+
+
+def load_settings(settings_directory: Path = None) -> Settings:
+    settings_path = (settings_directory or get_settings_directory()) / SETTINGS_FILE_NAME
+    if not settings_path.exists():
+        return Settings()
+    try:
+        return settings_from_dictionary(json.loads(settings_path.read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError) as error:
+        LOGGER.warning("Could not read %s, using defaults: %s", settings_path, error)
+        return Settings()
+
+
+def save_settings(settings: Settings, settings_directory: Path = None) -> None:
+    directory = settings_directory or get_settings_directory()
+    directory.mkdir(parents=True, exist_ok=True)
+    settings_path = directory / SETTINGS_FILE_NAME
+    settings_path.write_text(json.dumps(asdict(settings), indent=2), encoding="utf-8")

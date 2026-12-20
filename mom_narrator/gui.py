@@ -1,0 +1,263 @@
+"""The small settings and status window. Tkinter ships with Python on Windows and most Linux distros."""
+from __future__ import annotations
+
+import logging
+import os
+import queue
+import subprocess
+import sys
+import tkinter as tk
+from pathlib import Path
+from tkinter import ttk
+from dataclasses import dataclass
+from typing import Callable, Optional
+
+from .settings import FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, Settings
+from .speech_planner import Voice
+
+WINDOW_TITLE = "MoM Narrator"
+QUEUE_POLL_MILLISECONDS = 100
+MAXIMUM_LOG_LINES = 200
+SLIDER_LABEL_WIDTH = 14
+ENGINE_CHOICES = (("Natural voices (online)", "edge"), ("System voices (offline)", "system"))
+PREVIEW_SENTENCE = (
+    "The door creaks open, and a cold draft carries the smell of old candles into the hall. "
+    "Something is waiting in the dark."
+)
+
+
+@dataclass
+class SliderSetting:
+    label: str
+    setting_name: str
+    minimum: float
+    maximum: float
+    step: float
+    value_format: str
+
+
+LOGGER = logging.getLogger(__name__)
+
+
+class QueueLogHandler(logging.Handler):
+    """Sends log lines to the window through a queue, because Tkinter is not thread safe."""
+
+    def __init__(self, message_queue: "queue.Queue[tuple]") -> None:
+        super().__init__(level=logging.INFO)
+        self._message_queue = message_queue
+        self.setFormatter(logging.Formatter("%(message)s"))
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self._message_queue.put(("log", self.format(record)))
+
+
+def open_folder(folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        os.startfile(str(folder))  # noqa: S606 - opening the user's own settings folder
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(folder)])
+    else:
+        subprocess.Popen(["xdg-open", str(folder)])
+
+
+class NarratorWindow:
+    def __init__(self, settings: Settings, settings_directory: Path, on_settings_changed: Callable[[], None]) -> None:
+        self._settings = settings
+        self._settings_directory = settings_directory
+        self._on_settings_changed = on_settings_changed
+        self._message_queue: "queue.Queue[tuple]" = queue.Queue()
+        self.on_preview_voice: Optional[Callable[[Voice, str], None]] = None
+        self.root = tk.Tk()
+        # Tkinter prints errors in button and slider handlers to the console, which pythonw does not have.
+        self.root.report_callback_exception = lambda *error: LOGGER.error("Error in the window", exc_info=error)
+        self.root.title(WINDOW_TITLE)
+        self.root.minsize(480, 640)
+        self._status_text = tk.StringVar(value="Starting...")
+        self._build_widgets()
+        self.root.after(QUEUE_POLL_MILLISECONDS, self._process_queued_messages)
+
+    @property
+    def log_handler(self) -> logging.Handler:
+        return QueueLogHandler(self._message_queue)
+
+    def show_status(self, status: str) -> None:
+        """Safe to call from any thread."""
+        self._message_queue.put(("status", status))
+
+    def run(self, on_close: Callable[[], None]) -> None:
+        def close_window() -> None:
+            on_close()
+            self.root.destroy()
+
+        self.root.protocol("WM_DELETE_WINDOW", close_window)
+        self.root.mainloop()
+
+    def _build_widgets(self) -> None:
+        main_frame = ttk.Frame(self.root, padding=12)
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        ttk.Label(main_frame, textvariable=self._status_text, font=("TkDefaultFont", 12, "bold")).pack(anchor=tk.W)
+        self._build_hotkey_legend(main_frame)
+        self._build_options(main_frame)
+        self._build_log(main_frame)
+
+    def _build_hotkey_legend(self, parent: ttk.Frame) -> None:
+        hotkeys = self._settings.hotkeys
+        legend = (
+            f"{hotkeys.read_female.upper()}  read with a woman's voice\n"
+            f"{hotkeys.read_male.upper()}  read with a man's voice\n"
+            f"{hotkeys.read_auto.upper()}  read with the voice chosen below, quotes by the speaker's gender\n"
+            f"{hotkeys.pause.upper()}  pause / resume (G, B or R also resume, in their voice)\n"
+            f"{hotkeys.stop.upper()}  stop\n"
+            f"At a pass/fail check: {hotkeys.read_auto.upper()} reads the pass part, "
+            f"{hotkeys.read_fail.upper()} reads the fail part"
+        )
+        frame = ttk.LabelFrame(parent, text="Keys", padding=8)
+        frame.pack(fill=tk.X, pady=(10, 0))
+        ttk.Label(frame, text=legend, justify=tk.LEFT).pack(anchor=tk.W)
+
+    def _add_checkbox(self, parent: ttk.Frame, label: str, setting_name: str) -> None:
+        variable = tk.BooleanVar(value=getattr(self._settings, setting_name))
+
+        def apply_change() -> None:
+            setattr(self._settings, setting_name, variable.get())
+            self._on_settings_changed()
+
+        ttk.Checkbutton(parent, text=label, variable=variable, command=apply_change).pack(anchor=tk.W)
+        setattr(self, f"_{setting_name}_variable", variable)
+
+    def _build_auto_voice_choice(self, parent: ttk.Frame) -> None:
+        voice_variable = tk.StringVar(value=self._settings.auto_narrator_voice)
+
+        def apply_voice() -> None:
+            self._settings.auto_narrator_voice = voice_variable.get()
+            self._on_settings_changed()
+
+        row = ttk.Frame(parent)
+        row.pack(anchor=tk.W, pady=(4, 0))
+        ttk.Label(row, text=f"{self._settings.hotkeys.read_auto.upper()} key reads with:").pack(side=tk.LEFT)
+        for label, voice in (("Man's voice", Voice.MALE), ("Woman's voice", Voice.FEMALE)):
+            ttk.Radiobutton(row, text=label, value=voice.value, variable=voice_variable,
+                            command=apply_voice).pack(side=tk.LEFT, padx=(8, 0))
+        self._auto_voice_variable = voice_variable
+
+    def _build_engine_choice(self, parent: ttk.Frame) -> None:
+        engine_variable = tk.StringVar(value=self._settings.tts_engine)
+
+        def apply_engine() -> None:
+            self._settings.tts_engine = engine_variable.get()
+            self._on_settings_changed()
+
+        engine_frame = ttk.Frame(parent)
+        engine_frame.pack(anchor=tk.W, pady=(6, 0))
+        for label, value in ENGINE_CHOICES:
+            ttk.Radiobutton(engine_frame, text=label, value=value, variable=engine_variable,
+                            command=apply_engine).pack(side=tk.LEFT, padx=(0, 10))
+        self._engine_variable = engine_variable
+
+    def _add_slider(self, parent: ttk.Frame, slider_setting: SliderSetting) -> None:
+        """A slider bound to a setting; the value is rounded to the step and saved on release."""
+        row = ttk.Frame(parent)
+        row.pack(fill=tk.X, pady=(6, 0))
+        ttk.Label(row, text=slider_setting.label, width=SLIDER_LABEL_WIDTH).pack(side=tk.LEFT)
+        variable = tk.DoubleVar(value=getattr(self._settings, slider_setting.setting_name))
+        value_label = ttk.Label(row, width=7)
+
+        def apply_value(_value: str = "") -> None:
+            # Adding 0.0 turns -0.0 into 0.0, so the label never shows "-0.0".
+            rounded_value = round(round(variable.get() / slider_setting.step) * slider_setting.step, 2) + 0.0
+            if isinstance(getattr(self._settings, slider_setting.setting_name), int):
+                rounded_value = int(rounded_value)
+            setattr(self._settings, slider_setting.setting_name, rounded_value)
+            value_label.configure(text=slider_setting.value_format.format(rounded_value))
+
+        slider = ttk.Scale(row, from_=slider_setting.minimum, to=slider_setting.maximum, variable=variable,
+                           command=apply_value)
+        slider.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=8)
+        slider.bind("<ButtonRelease-1>", lambda _event: self._on_settings_changed())
+        value_label.pack(side=tk.LEFT)
+        apply_value()
+
+    def _preview(self, voice: Voice) -> None:
+        if self.on_preview_voice is not None:
+            self.on_preview_voice(voice, PREVIEW_SENTENCE)
+
+    def _add_voice_picker(self, parent: ttk.Frame, voice: Voice) -> None:
+        is_female = voice == Voice.FEMALE
+        setting_name = "edge_female_voice" if is_female else "edge_male_voice"
+        choices = list(FEMALE_VOICE_CHOICES if is_female else MALE_VOICE_CHOICES)
+        current_voice = getattr(self._settings, setting_name)
+        if current_voice not in choices:
+            choices.insert(0, current_voice)
+        row = ttk.Frame(parent)
+        row.pack(fill=tk.X, pady=(6, 0))
+        ttk.Label(row, text="Woman" if is_female else "Man", width=SLIDER_LABEL_WIDTH).pack(side=tk.LEFT)
+        variable = tk.StringVar(value=current_voice)
+
+        def apply_voice(_event: object = None) -> None:
+            setattr(self._settings, setting_name, variable.get())
+            self._on_settings_changed()
+
+        picker = ttk.Combobox(row, textvariable=variable, values=choices, state="readonly", width=28)
+        picker.bind("<<ComboboxSelected>>", apply_voice)
+        picker.pack(side=tk.LEFT, padx=8)
+        ttk.Button(row, text="Preview", command=lambda: self._preview(voice)).pack(side=tk.LEFT)
+        self._add_slider(parent, SliderSetting(
+            "  depth",
+            "edge_female_pitch_hz" if is_female else "edge_male_pitch_hz",
+            minimum=-20, maximum=10, step=1, value_format="{:+d} Hz",
+        ))
+
+    def _build_options(self, parent: ttk.Frame) -> None:
+        frame = ttk.LabelFrame(parent, text="Settings", padding=8)
+        frame.pack(fill=tk.X, pady=(10, 0))
+        self._add_checkbox(frame, "Read placement", "read_placement")
+        self._add_checkbox(frame, "Stop on pass/fail checks", "stop_on_pass_fail_checks")
+        self._build_auto_voice_choice(frame)
+        self._add_checkbox(frame, f"Only react to keys while \"{self._settings.game_window_title}\" is focused",
+                           "only_when_game_focused")
+        self._add_slider(frame, SliderSetting("Sentence pause", "sentence_pause_seconds",
+                                              minimum=-1.0, maximum=2.0, step=0.1, value_format="{:+.1f} s"))
+        ttk.Label(frame, text="0 is the voice's natural pause; below 0 shortens it.",
+                  foreground="gray").pack(anchor=tk.W)
+        self._add_slider(frame, SliderSetting("Comma pause", "comma_pause_seconds",
+                                              minimum=0.0, maximum=0.8, step=0.05, value_format="{:.2f} s"))
+        ttk.Label(frame, text="Pause at a comma before a short ending (\"to the ground, dead.\"). 0 is off.",
+                  foreground="gray").pack(anchor=tk.W)
+        self._add_slider(frame, SliderSetting("Speed", "speech_rate_percent",
+                                              minimum=-50, maximum=50, step=5, value_format="{:+d}%"))
+        ttk.Button(frame, text="Open settings folder (keys and more)",
+                   command=lambda: open_folder(self._settings_directory)).pack(anchor=tk.W, pady=(8, 0))
+        self._build_voice_options(parent)
+
+    def _build_voice_options(self, parent: ttk.Frame) -> None:
+        frame = ttk.LabelFrame(parent, text="Voices", padding=8)
+        frame.pack(fill=tk.X, pady=(10, 0))
+        self._build_engine_choice(frame)
+        ttk.Label(frame, text="Natural voices (lower depth = darker voice):").pack(anchor=tk.W, pady=(6, 0))
+        self._add_voice_picker(frame, Voice.FEMALE)
+        self._add_voice_picker(frame, Voice.MALE)
+
+    def _build_log(self, parent: ttk.Frame) -> None:
+        frame = ttk.LabelFrame(parent, text="What was read", padding=4)
+        frame.pack(fill=tk.BOTH, expand=True, pady=(10, 0))
+        self._log_text = tk.Text(frame, height=8, wrap=tk.WORD, state=tk.DISABLED)
+        self._log_text.pack(fill=tk.BOTH, expand=True)
+
+    def _append_log_line(self, line: str) -> None:
+        self._log_text.configure(state=tk.NORMAL)
+        self._log_text.insert(tk.END, line + "\n")
+        line_count = int(self._log_text.index("end-1c").split(".")[0])
+        if line_count > MAXIMUM_LOG_LINES:
+            self._log_text.delete("1.0", f"{line_count - MAXIMUM_LOG_LINES}.0")
+        self._log_text.see(tk.END)
+        self._log_text.configure(state=tk.DISABLED)
+
+    def _process_queued_messages(self) -> None:
+        while not self._message_queue.empty():
+            message_type, text = self._message_queue.get_nowait()
+            if message_type == "status":
+                self._status_text.set(text)
+            else:
+                self._append_log_line(text)
+        self.root.after(QUEUE_POLL_MILLISECONDS, self._process_queued_messages)

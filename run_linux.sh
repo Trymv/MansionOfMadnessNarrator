@@ -1,0 +1,70 @@
+#!/usr/bin/env sh
+# Installs, updates and starts MoM Narrator.
+#
+# The app is copied to ~/.local/share/mom-narrator/app, replacing an older copy there, so running
+# this file from a newly downloaded version is all an update takes. Settings live in
+# ~/.config/mom-narrator and are never touched. Python packages are reinstalled only when
+# requirements.txt changes. A launcher is added to the applications menu and the desktop.
+set -e
+
+SOURCE_DIR="$(cd "$(dirname "$0")" && pwd)"
+INSTALL_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/mom-narrator"
+APP_DIR="$INSTALL_ROOT/app"
+VENV_DIR="$INSTALL_ROOT/venv"
+INSTALLED_REQUIREMENTS="$VENV_DIR/requirements.installed.txt"
+
+copy_app_files() {
+    echo "Copying MoM Narrator to $APP_DIR ..."
+    rm -rf "$APP_DIR"
+    mkdir -p "$APP_DIR"
+    tar -C "$SOURCE_DIR" \
+        --exclude=.git --exclude=.venv --exclude=venv --exclude=__pycache__ --exclude=.pytest_cache \
+        --exclude=voice_samples --exclude=screenshots --exclude=build --exclude=dist --exclude='*.pyc' \
+        -cf - . | tar -C "$APP_DIR" -xf -
+}
+
+install_requirements() {
+    echo "Installing what MoM Narrator needs. This takes a few minutes the first time..."
+    rm -rf "$VENV_DIR"
+    python3 -m venv "$VENV_DIR"
+    "$VENV_DIR/bin/python" -m pip install --upgrade pip
+    "$VENV_DIR/bin/python" -m pip install -r "$APP_DIR/requirements.txt"
+    cp "$APP_DIR/requirements.txt" "$INSTALLED_REQUIREMENTS"
+}
+
+write_launcher() {
+    cat > "$1" <<EOF
+[Desktop Entry]
+Type=Application
+Name=MoM Narrator
+Comment=Reads Mansions of Madness text aloud
+Exec="$VENV_DIR/bin/python" -m mom_narrator
+Path=$APP_DIR
+Icon=audio-speakers
+Terminal=false
+Categories=Game;Utility;
+EOF
+    chmod +x "$1"
+}
+
+create_launchers() {
+    applications_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+    mkdir -p "$applications_dir"
+    write_launcher "$applications_dir/mom-narrator.desktop"
+    desktop_dir="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
+    if [ -d "$desktop_dir" ]; then
+        write_launcher "$desktop_dir/mom-narrator.desktop"
+        # GNOME only starts desktop launchers that are marked as trusted.
+        gio set "$desktop_dir/mom-narrator.desktop" metadata::trusted true 2>/dev/null || true
+    fi
+}
+
+if [ "$SOURCE_DIR" != "$APP_DIR" ]; then
+    copy_app_files
+fi
+if [ ! -x "$VENV_DIR/bin/python" ] || ! cmp -s "$APP_DIR/requirements.txt" "$INSTALLED_REQUIREMENTS"; then
+    install_requirements
+fi
+create_launchers
+cd "$APP_DIR"
+exec "$VENV_DIR/bin/python" -m mom_narrator

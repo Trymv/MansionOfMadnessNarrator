@@ -1,0 +1,294 @@
+"""The reading state machine behind the hotkeys: read, pause, resume with another voice, stop.
+
+States:
+    IDLE      -> a read key captures the screen and starts reading.
+    CAPTURING -> the screen is being recognised; read keys are ignored, stop cancels.
+    READING   -> read keys are ignored; pause pauses; stop stops.
+    PAUSED    -> pause resumes in the same voice; a read key resumes in that key's voice; stop stops.
+    AWAITING_CHECK -> reading reached a pass/fail check: the auto-read key (R) reads the pass part,
+                 the fail key (F) reads the fail part, stop stops. Both use the voice reading started with.
+Pausing in the middle of a sentence restarts that sentence when reading resumes.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from enum import Enum
+from typing import Callable, Dict, List, Optional, Tuple
+
+from .audio_player import play_audio
+from .audio_stream import GrowingAudio
+from .silence_trimmer import NO_TRIM, TRIM_ALL_SECONDS, EdgeTrim
+from .speech_planner import CheckPart, ReadingMode, Speaker, SpeechSegment, Voice, resolve_voice
+
+LOGGER = logging.getLogger(__name__)
+
+# About a third of a second of online (48 kbit/s MP3) audio: enough to play without stutter.
+MINIMUM_BYTES_BEFORE_PLAYING = 2000
+# Most of the silence between two online-voice sentences is at the end of the first one.
+TRAILING_SHARE_OF_PAUSE_TRIM = 0.75
+# Clauses after commas can be short, so several upcoming ones are prepared while one plays.
+PREFETCH_SEGMENT_COUNT = 3
+
+
+class ReaderState(Enum):
+    IDLE = "Idle"
+    CAPTURING = "Reading the screen..."
+    READING = "Reading"
+    PAUSED = "Paused"
+    AWAITING_CHECK = "Pass/fail check"
+
+
+def _first_index_of_part(segments: List[SpeechSegment], part: CheckPart, start_index: int = 0) -> int:
+    """The index of the first segment of this check part, or len(segments) if there is none."""
+    return next((index for index in range(start_index, len(segments)) if segments[index].check_part == part),
+                len(segments))
+
+
+def _first_index_after_part(segments: List[SpeechSegment], part: CheckPart, start_index: int) -> int:
+    return next((index for index in range(start_index, len(segments)) if segments[index].check_part != part),
+                len(segments))
+
+
+def _gap_trim(segment_after_gap: Optional[SpeechSegment], share: float) -> EdgeTrim:
+    """How much of one side of the gap before segment_after_gap to trim; share says which side's part."""
+    if segment_after_gap is None:
+        return NO_TRIM
+    if segment_after_gap.shorten_gap_to_seconds is not None:
+        return EdgeTrim(TRIM_ALL_SECONDS, keep_seconds=segment_after_gap.shorten_gap_to_seconds * share)
+    if segment_after_gap.pause_before_seconds < 0:
+        return EdgeTrim(-segment_after_gap.pause_before_seconds * share)
+    return NO_TRIM
+
+
+class ReaderController:
+    def __init__(self, capture_segments: Callable[[], List[SpeechSegment]],
+                 synthesize: Callable[[str, Voice, GrowingAudio], None],
+                 on_status_changed: Callable[[str], None],
+                 get_auto_narrator_voice: Callable[[], Voice] = lambda: Voice.MALE) -> None:
+        self._get_auto_narrator_voice = get_auto_narrator_voice
+        self._capture_segments = capture_segments
+        self._synthesize = synthesize
+        self._on_status_changed = on_status_changed
+        self._lock = threading.RLock()
+        self._state = ReaderState.IDLE
+        self._mode = ReadingMode.AUTO
+        self._segments: List[SpeechSegment] = []
+        self._segment_index = 0
+        # Reading stops before this index: at a pass/fail check, or at the end of the chosen part.
+        self._end_index = 0
+        self._check_part_being_read = CheckPart.NONE
+        # Each capture or playback run gets a new generation; results from older ones are ignored.
+        self._generation = 0
+        self._stop_event = threading.Event()
+        self._capture_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="capture")
+        self._speech_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="speech")
+        self._audio_cache: Dict[Tuple[str, Voice], GrowingAudio] = {}
+
+    @property
+    def state(self) -> ReaderState:
+        return self._state
+
+    def request_reading(self, mode: ReadingMode) -> None:
+        with self._lock:
+            if self._state == ReaderState.IDLE:
+                self._start_capture(mode)
+            elif self._state == ReaderState.PAUSED:
+                self._start_playback(mode)
+            elif self._state == ReaderState.AWAITING_CHECK and mode == ReadingMode.AUTO:
+                self._start_check_part(CheckPart.PASS)
+
+    def read_fail_part(self) -> None:
+        with self._lock:
+            if self._state == ReaderState.AWAITING_CHECK:
+                self._start_check_part(CheckPart.FAIL)
+
+    def _start_check_part(self, part: CheckPart) -> None:
+        """Pass part: its sentences only. Fail part: its sentences and everything after them, such as choices."""
+        start_index = _first_index_of_part(self._segments, part)
+        if start_index >= len(self._segments):
+            self._clear_segments()
+            self._set_state(ReaderState.IDLE, f"no {part.value} part found")
+            return
+        is_pass = part == CheckPart.PASS
+        self._end_index = _first_index_after_part(self._segments, part, start_index) if is_pass else len(self._segments)
+        self._segment_index = start_index
+        self._check_part_being_read = part
+        self._start_playback(self._mode)
+
+    def _prefetch_check_parts(self) -> None:
+        """Starts making both outcomes' first sentence while the player decides, so either starts at once."""
+        for part in (CheckPart.PASS, CheckPart.FAIL):
+            first_index = _first_index_of_part(self._segments, part)
+            if first_index < len(self._segments):
+                self._request_audio(self._segments[first_index], self._mode)
+
+    def toggle_pause(self) -> None:
+        with self._lock:
+            if self._state == ReaderState.READING:
+                self._stop_event.set()
+                self._generation += 1
+                self._set_state(ReaderState.PAUSED)
+            elif self._state == ReaderState.PAUSED:
+                self._start_playback(self._mode)
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stop_event.set()
+            self._generation += 1
+            self._clear_segments()
+            self._set_state(ReaderState.IDLE)
+
+    def _clear_segments(self) -> None:
+        self._segments = []
+        self._segment_index = 0
+        self._end_index = 0
+        self._check_part_being_read = CheckPart.NONE
+
+    def _load_segments(self, segments: List[SpeechSegment]) -> None:
+        """Reading stops at the first pass/fail check, if there is one."""
+        self._audio_cache.clear()
+        self._segments = segments
+        self._segment_index = 0
+        self._check_part_being_read = CheckPart.NONE
+        self._end_index = next(
+            (index for index, segment in enumerate(segments) if segment.check_part != CheckPart.NONE), len(segments)
+        )
+
+    def shutdown(self) -> None:
+        self.stop()
+        self._capture_executor.shutdown(wait=False)
+        self._speech_executor.shutdown(wait=False)
+
+    def _set_state(self, state: ReaderState, detail: str = "") -> None:
+        self._state = state
+        self._on_status_changed(state.value + (f": {detail}" if detail else ""))
+
+    def _start_capture(self, mode: ReadingMode) -> None:
+        self._generation += 1
+        self._mode = mode
+        self._set_state(ReaderState.CAPTURING)
+        self._capture_executor.submit(self._capture_and_start_reading, self._generation)
+
+    def _capture_and_start_reading(self, generation: int) -> None:
+        try:
+            segments = self._capture_segments()
+        except Exception:  # keep the app alive whatever OCR or screen capture throws
+            LOGGER.exception("Reading the screen failed")
+            segments = []
+        with self._lock:
+            if generation != self._generation:
+                return
+            self._load_segments(segments)
+            if segments:
+                self._start_playback(self._mode)
+            else:
+                self._set_state(ReaderState.IDLE, "no text found")
+
+    def _start_playback(self, mode: ReadingMode) -> None:
+        self._generation += 1
+        self._mode = mode
+        self._stop_event = threading.Event()
+        self._set_state(ReaderState.READING, mode.value + " voice")
+        threading.Thread(
+            target=self._play_segments, args=(self._generation, self._stop_event, mode),
+            name="playback", daemon=True,
+        ).start()
+
+    def _synthesize_logging_errors(self, text: str, voice: Voice, audio: GrowingAudio) -> None:
+        try:
+            self._synthesize(text, voice, audio)
+        except Exception:  # a sentence that cannot be synthesised is skipped instead of stopping everything
+            LOGGER.exception("Could not synthesise: %s", text)
+        finally:
+            audio.finish()
+
+    def _resolve_voice(self, segment: SpeechSegment, mode: ReadingMode) -> Voice:
+        return resolve_voice(segment, mode, self._get_auto_narrator_voice())
+
+    def _request_audio(self, segment: SpeechSegment, mode: ReadingMode) -> GrowingAudio:
+        voice = self._resolve_voice(segment, mode)
+        cache_key = (segment.text, voice)
+        with self._lock:
+            if cache_key not in self._audio_cache:
+                audio = GrowingAudio()
+                self._audio_cache[cache_key] = audio
+                self._speech_executor.submit(self._synthesize_logging_errors, segment.text, voice, audio)
+            return self._audio_cache[cache_key]
+
+    def preview_voice(self, voice: Voice, sample_text: str) -> None:
+        """Speaks a sample with the current voice settings. Only when nothing else is being read."""
+        with self._lock:
+            if self._state != ReaderState.IDLE:
+                return
+            self._load_segments([SpeechSegment(sample_text, Speaker.NARRATOR)])
+            self._start_playback(ReadingMode.FEMALE if voice == Voice.FEMALE else ReadingMode.MALE)
+
+    def _prefetch_segments(self, first_index: int, mode: ReadingMode) -> None:
+        for index in range(first_index, first_index + PREFETCH_SEGMENT_COUNT):
+            upcoming_segment = self._get_next_segment(index)
+            if upcoming_segment is not None:
+                self._request_audio(upcoming_segment, mode)
+
+    def _get_next_segment(self, next_index: int) -> Optional[SpeechSegment]:
+        with self._lock:
+            return self._segments[next_index] if next_index < self._end_index else None
+
+    def _get_segment_to_play(self, generation: int) -> Optional[Tuple[int, SpeechSegment]]:
+        with self._lock:
+            is_current_run = generation == self._generation
+            if not is_current_run or self._segment_index >= self._end_index:
+                return None
+            return self._segment_index, self._segments[self._segment_index]
+
+    def _play_one_segment(self, audio: GrowingAudio, segment: SpeechSegment,
+                          next_segment: Optional[SpeechSegment], stop_event: threading.Event) -> bool:
+        """Returns True when the segment was spoken (or skipped after an error), False when interrupted."""
+        if segment.pause_before_seconds > 0 and stop_event.wait(segment.pause_before_seconds):
+            return False
+        is_playable = audio.wait_until_playable(MINIMUM_BYTES_BEFORE_PLAYING, stop_event)
+        if stop_event.is_set():
+            return False
+        if not is_playable:
+            LOGGER.warning("Skipped a sentence without audio: %s", segment.text)
+            return True
+        # A shortened gap is trimmed on both sides: the end of one sentence and the start of the next.
+        return play_audio(
+            audio, stop_event,
+            leading=_gap_trim(segment, 1 - TRAILING_SHARE_OF_PAUSE_TRIM),
+            trailing=_gap_trim(next_segment, TRAILING_SHARE_OF_PAUSE_TRIM),
+        )
+
+    def _advance_segment_index(self, generation: int) -> None:
+        with self._lock:
+            if generation == self._generation:
+                self._segment_index += 1
+
+    def _play_segments(self, generation: int, stop_event: threading.Event, mode: ReadingMode) -> None:
+        is_interrupted = False
+        current = self._get_segment_to_play(generation)
+        while current is not None and not is_interrupted:
+            index, segment = current
+            # Request this sentence before prefetching the next ones: synthesis runs in request order.
+            audio = self._request_audio(segment, mode)
+            next_segment = self._get_next_segment(index + 1)
+            self._prefetch_segments(index + 1, mode)
+            LOGGER.info("Speaking [%s]: %s", self._resolve_voice(segment, mode).value, segment.text)
+            is_interrupted = not self._play_one_segment(audio, segment, next_segment, stop_event) or stop_event.is_set()
+            if not is_interrupted:
+                self._advance_segment_index(generation)
+                current = self._get_segment_to_play(generation)
+        with self._lock:
+            if generation == self._generation and not is_interrupted:
+                self._finish_run()
+
+    def _finish_run(self) -> None:
+        is_stopped_at_check = (self._check_part_being_read == CheckPart.NONE
+                               and self._end_index < len(self._segments))
+        if is_stopped_at_check:
+            self._prefetch_check_parts()
+            self._set_state(ReaderState.AWAITING_CHECK, "R = pass, F = fail, S = stop")
+        else:
+            self._clear_segments()
+            self._set_state(ReaderState.IDLE, "finished")

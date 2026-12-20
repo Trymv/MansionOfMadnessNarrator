@@ -1,0 +1,207 @@
+"""The hotkey state machine, with fake screen reading, speech and audio playback."""
+import time
+
+import pytest
+
+from mom_narrator import reader_controller as controller_module
+from mom_narrator.reader_controller import ReaderController, ReaderState
+from mom_narrator.silence_trimmer import NO_TRIM, TRIM_ALL_SECONDS
+from mom_narrator.speech_planner import CheckPart, ReadingMode, Speaker, SpeechSegment, Voice
+
+SEGMENT_PLAY_SECONDS = 0.3
+
+
+class FakePlayer:
+    """Plays each sentence for a fixed time; records which sentence and voice started or finished."""
+
+    def __init__(self):
+        self.started = []
+        self.finished = []
+        self.trims = []
+        self.edge_trims = []
+
+    def play(self, audio, stop_event, leading=NO_TRIM, trailing=NO_TRIM):
+        label = audio.snapshot().decode()
+        self.started.append(label)
+        self.trims.append((round(leading.trim_seconds, 3), round(trailing.trim_seconds, 3)))
+        self.edge_trims.append((leading, trailing))
+        was_stopped = stop_event.wait(SEGMENT_PLAY_SECONDS)
+        if not was_stopped:
+            self.finished.append(label)
+        return not was_stopped
+
+
+def wait_until(condition, timeout_seconds=5.0):
+    deadline = time.monotonic() + timeout_seconds
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert condition()
+
+
+@pytest.fixture
+def player(monkeypatch):
+    fake_player = FakePlayer()
+    monkeypatch.setattr(controller_module, "play_audio", fake_player.play)
+    return fake_player
+
+
+def make_controller(capture_count=None, segments=None):
+    if segments is None:
+        segments = [SpeechSegment(text, Speaker.NARRATOR) for text in ("one", "two", "three")]
+
+    def capture():
+        if capture_count is not None:
+            capture_count.append(1)
+        return list(segments)
+
+    return ReaderController(capture, make_synthesize(), lambda status: None)
+
+
+def make_synthesize():
+    def synthesize(text, voice, audio):
+        audio.append(f"{text}:{voice.value}".encode())
+        audio.finish()
+
+    return synthesize
+
+
+def test_reads_all_sentences_then_goes_idle(player):
+    controller = make_controller()
+    controller.request_reading(ReadingMode.MALE)
+    wait_until(lambda: controller.state == ReaderState.IDLE and len(player.finished) == 3)
+    assert player.finished == ["one:male", "two:male", "three:male"]
+
+
+def test_read_keys_do_nothing_while_reading(player):
+    captures = []
+    controller = make_controller(captures)
+    controller.request_reading(ReadingMode.FEMALE)
+    wait_until(lambda: player.started)
+    controller.request_reading(ReadingMode.MALE)
+    controller.request_reading(ReadingMode.AUTO)
+    wait_until(lambda: controller.state == ReaderState.IDLE)
+    assert len(captures) == 1
+    assert all(audio.endswith(":female") for audio in player.started)
+
+
+def test_pause_restarts_the_interrupted_sentence_and_other_key_changes_voice(player):
+    controller = make_controller()
+    controller.request_reading(ReadingMode.FEMALE)
+    wait_until(lambda: player.finished == ["one:female"] and len(player.started) == 2)
+    controller.toggle_pause()
+    assert controller.state == ReaderState.PAUSED
+    controller.request_reading(ReadingMode.MALE)
+    wait_until(lambda: controller.state == ReaderState.IDLE)
+    assert player.finished == ["one:female", "two:male", "three:male"]
+
+
+def test_pause_key_resumes_in_the_same_voice(player):
+    controller = make_controller()
+    controller.request_reading(ReadingMode.FEMALE)
+    wait_until(lambda: len(player.started) == 1)
+    controller.toggle_pause()
+    controller.toggle_pause()
+    wait_until(lambda: controller.state == ReaderState.IDLE)
+    assert player.finished == ["one:female", "two:female", "three:female"]
+
+
+def test_stop_then_read_starts_from_the_beginning_with_a_new_capture(player):
+    captures = []
+    controller = make_controller(captures)
+    controller.request_reading(ReadingMode.MALE)
+    wait_until(lambda: len(player.started) == 2)
+    controller.stop()
+    assert controller.state == ReaderState.IDLE
+    controller.request_reading(ReadingMode.MALE)
+    wait_until(lambda: controller.state == ReaderState.IDLE and len(player.finished) == 4)
+    assert len(captures) == 2
+    assert player.finished[1:] == ["one:male", "two:male", "three:male"]
+
+
+def test_preview_speaks_one_sample_in_the_chosen_voice(player):
+    controller = make_controller()
+    controller.preview_voice(Voice.FEMALE, "Sample.")
+    wait_until(lambda: controller.state == ReaderState.IDLE and player.finished)
+    assert player.finished == ["Sample.:female"]
+
+
+def make_check_segments():
+    return [
+        SpeechSegment("intro", Speaker.NARRATOR),
+        SpeechSegment("pass one", Speaker.NARRATOR, check_part=CheckPart.PASS),
+        SpeechSegment("pass two", Speaker.NARRATOR, check_part=CheckPart.PASS),
+        SpeechSegment("fail one", Speaker.NARRATOR, check_part=CheckPart.FAIL),
+        SpeechSegment("choice", Speaker.CHOICE),
+    ]
+
+
+def test_reading_stops_at_a_check_and_r_reads_only_the_pass_part(player):
+    controller = make_controller(segments=make_check_segments())
+    controller.request_reading(ReadingMode.FEMALE)
+    wait_until(lambda: controller.state == ReaderState.AWAITING_CHECK)
+    assert player.finished == ["intro:female"]
+    controller.request_reading(ReadingMode.AUTO)
+    wait_until(lambda: controller.state == ReaderState.IDLE)
+    assert player.finished == ["intro:female", "pass one:female", "pass two:female"]
+
+
+def test_f_at_a_check_reads_the_fail_part_and_what_follows(player):
+    controller = make_controller(segments=make_check_segments())
+    controller.request_reading(ReadingMode.MALE)
+    wait_until(lambda: controller.state == ReaderState.AWAITING_CHECK)
+    controller.read_fail_part()
+    wait_until(lambda: controller.state == ReaderState.IDLE)
+    assert player.finished == ["intro:male", "fail one:male", "choice:male"]
+
+
+def test_other_read_keys_and_f_do_nothing_outside_a_check(player):
+    controller = make_controller(segments=make_check_segments())
+    controller.read_fail_part()
+    assert controller.state == ReaderState.IDLE
+    controller.request_reading(ReadingMode.MALE)
+    wait_until(lambda: controller.state == ReaderState.AWAITING_CHECK)
+    controller.request_reading(ReadingMode.FEMALE)
+    time.sleep(0.1)
+    assert controller.state == ReaderState.AWAITING_CHECK
+    controller.stop()
+    assert controller.state == ReaderState.IDLE
+
+
+def test_negative_sentence_pause_trims_silence_around_the_gap(player):
+    segments = [SpeechSegment("one", Speaker.NARRATOR), SpeechSegment("two", Speaker.NARRATOR, -0.4)]
+    controller = make_controller(segments=segments)
+    controller.request_reading(ReadingMode.MALE)
+    wait_until(lambda: controller.state == ReaderState.IDLE and len(player.finished) == 2)
+    assert player.trims == [(0.0, 0.3), (0.1, 0.0)]
+
+
+def test_r_key_uses_the_chosen_narrator_voice(player):
+    segments = [SpeechSegment("one", Speaker.NARRATOR), SpeechSegment("quote", Speaker.QUOTE_MALE)]
+    controller = ReaderController(lambda: list(segments), make_synthesize(), lambda status: None,
+                                  get_auto_narrator_voice=lambda: Voice.FEMALE)
+    controller.request_reading(ReadingMode.AUTO)
+    wait_until(lambda: controller.state == ReaderState.IDLE and len(player.finished) == 2)
+    assert player.finished == ["one:female", "quote:male"]
+
+
+def test_pause_and_stop_do_nothing_when_idle(player):
+    captures = []
+    controller = make_controller(captures)
+    controller.toggle_pause()
+    controller.stop()
+    time.sleep(0.1)
+    assert controller.state == ReaderState.IDLE
+    assert captures == []
+    assert player.started == []
+
+
+def test_comma_gap_is_cut_down_to_the_comma_pause(player):
+    segments = [SpeechSegment("to the ground,", Speaker.NARRATOR),
+                SpeechSegment("dead.", Speaker.NARRATOR, shorten_gap_to_seconds=0.2)]
+    controller = make_controller(segments=segments)
+    controller.request_reading(ReadingMode.MALE)
+    wait_until(lambda: controller.state == ReaderState.IDLE and len(player.finished) == 2)
+    (first_leading, first_trailing), (second_leading, second_trailing) = player.edge_trims
+    assert (first_leading, second_trailing) == (NO_TRIM, NO_TRIM)
+    assert first_trailing.trim_seconds == second_leading.trim_seconds == TRIM_ALL_SECONDS
+    assert (first_trailing.keep_seconds, second_leading.keep_seconds) == (pytest.approx(0.15), pytest.approx(0.05))

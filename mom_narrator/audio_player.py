@@ -1,0 +1,107 @@
+"""Plays encoded audio (MP3 or WAV), even while it is still arriving, and can be stopped at any moment."""
+from __future__ import annotations
+
+import threading
+import time
+
+import miniaudio
+import numpy as np
+
+from .audio_stream import MP3_FORMAT, GrowingAudio
+from .silence_trimmer import EMPTY_SAMPLES, NO_TRIM, EdgeTrim, SilenceTrimmer
+
+PLAYBACK_BUFFER_MILLISECONDS = 200
+POLL_INTERVAL_SECONDS = 0.03
+# Every sentence is converted to this format, so voices with other sample rates play the same way.
+OUTPUT_SAMPLE_RATE = 24000
+OUTPUT_CHANNEL_COUNT = 1
+OUTPUT_SAMPLE_FORMAT = miniaudio.SampleFormat.SIGNED16
+
+
+class _GrowingAudioSource(miniaudio.StreamableSource):
+    def __init__(self, audio: GrowingAudio, stop_event: threading.Event) -> None:
+        self._audio = audio
+        self._stop_event = stop_event
+        self._position = 0
+
+    def read(self, num_bytes: int) -> bytes:
+        chunk = self._audio.read(self._position, num_bytes, self._stop_event)
+        self._position += len(chunk)
+        return chunk
+
+
+def _forward_until_finished(decoded_stream, finished_event: threading.Event, stop_event: threading.Event):
+    """A miniaudio stream generator that passes on decoded samples and marks when they run out."""
+    required_frame_count = yield b""
+    has_samples = True
+    while has_samples and not stop_event.is_set():
+        samples = _next_decoded_samples(decoded_stream, required_frame_count)
+        has_samples = len(samples) > 0
+        if has_samples:
+            required_frame_count = yield samples
+    finished_event.set()
+
+
+def _next_decoded_samples(decoded_stream, frame_count: int) -> np.ndarray:
+    try:
+        return np.frombuffer(decoded_stream.send(frame_count), dtype=np.int16)
+    except StopIteration:
+        return EMPTY_SAMPLES
+
+
+def _trim_silence(decoded_stream, trimmer: SilenceTrimmer, stop_event: threading.Event):
+    """A decoded stream like miniaudio's, with silence trimmed. It never returns more frames than asked for,
+    because the playback device refuses that."""
+    frame_count = yield b""
+    ready_samples = EMPTY_SAMPLES
+    is_source_finished = False
+    while (len(ready_samples) > 0 or not is_source_finished) and not stop_event.is_set():
+        while len(ready_samples) < frame_count and not is_source_finished:
+            samples = _next_decoded_samples(decoded_stream, frame_count)
+            is_source_finished = len(samples) == 0
+            new_samples = trimmer.finish() if is_source_finished else trimmer.feed(samples)
+            ready_samples = np.concatenate([ready_samples, new_samples])
+        samples_to_play, ready_samples = ready_samples[:frame_count], ready_samples[frame_count:]
+        frame_count = yield samples_to_play
+
+
+def _create_decoded_stream(audio: GrowingAudio, stop_event: threading.Event):
+    if audio.is_complete:
+        return miniaudio.stream_memory(
+            audio.snapshot(), output_format=OUTPUT_SAMPLE_FORMAT,
+            nchannels=OUTPUT_CHANNEL_COUNT, sample_rate=OUTPUT_SAMPLE_RATE,
+        )
+    source_format = miniaudio.FileFormat.MP3 if audio.file_format == MP3_FORMAT else miniaudio.FileFormat.WAV
+    return miniaudio.stream_any(
+        _GrowingAudioSource(audio, stop_event), source_format=source_format, output_format=OUTPUT_SAMPLE_FORMAT,
+        nchannels=OUTPUT_CHANNEL_COUNT, sample_rate=OUTPUT_SAMPLE_RATE,
+    )
+
+
+def play_audio(audio: GrowingAudio, stop_event: threading.Event,
+               leading: EdgeTrim = NO_TRIM, trailing: EdgeTrim = NO_TRIM) -> bool:
+    """Blocks until the audio has played or stop_event is set. Returns True when it played to the end.
+
+    leading and trailing shorten the silence at the start and end of the audio.
+    """
+    finished_event = threading.Event()
+    decoded_stream = _create_decoded_stream(audio, stop_event)
+    trimmer = SilenceTrimmer(OUTPUT_SAMPLE_RATE, leading, trailing)
+    if trimmer.is_trimming:
+        decoded_stream = _trim_silence(decoded_stream, trimmer, stop_event)
+        next(decoded_stream)
+    stream = _forward_until_finished(decoded_stream, finished_event, stop_event)
+    next(stream)
+    with miniaudio.PlaybackDevice(
+        output_format=OUTPUT_SAMPLE_FORMAT,
+        nchannels=OUTPUT_CHANNEL_COUNT,
+        sample_rate=OUTPUT_SAMPLE_RATE,
+        buffersize_msec=PLAYBACK_BUFFER_MILLISECONDS,
+    ) as device:
+        device.start(stream)
+        while not finished_event.is_set() and not stop_event.is_set():
+            time.sleep(POLL_INTERVAL_SECONDS)
+        if not stop_event.is_set():
+            # The device still holds the last buffer of sound when the stream runs out.
+            stop_event.wait(PLAYBACK_BUFFER_MILLISECONDS / 1000)
+    return not stop_event.is_set()

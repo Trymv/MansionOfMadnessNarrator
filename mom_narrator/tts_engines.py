@@ -1,0 +1,253 @@
+"""Text-to-speech engines. Each turns one sentence into encoded audio (MP3 or WAV bytes).
+
+All synthesis runs on one worker thread (see ReaderController), because Windows speech (SAPI)
+objects belong to the thread that created them.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from typing import List, Optional, Tuple
+from xml.sax.saxutils import escape
+
+from .audio_stream import MP3_FORMAT, WAV_FORMAT, GrowingAudio
+from .settings import Settings
+from .speech_planner import Voice
+
+LOGGER = logging.getLogger(__name__)
+
+FEMALE_VOICE_PATTERN = re.compile(
+    r"\b(female|zira|hazel|susan|catherine|heera|eva|linda|jenny|aria|sonia|libby|samantha|karen|moira|tessa)\b",
+    re.IGNORECASE,
+)
+MALE_VOICE_PATTERN = re.compile(
+    r"\b(male|david|mark|george|james|richard|ravi|guy|ryan|daniel|alex|fred)\b", re.IGNORECASE,
+)
+# Windows 10/11 keep their newer voices (such as George and Mark) in the OneCore registry key.
+WINDOWS_VOICE_REGISTRY_KEYS = (
+    r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech\Voices",
+    r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech_OneCore\Voices",
+)
+SAPI_CREATE_FOR_WRITE = 3
+SAPI_SPEAK_XML = 8
+# When no male voice is installed, a female voice with a lowered pitch is used instead.
+SAPI_LOWERED_PITCH = -8
+ESPEAK_VOICES = {Voice.FEMALE: "en-gb+f3", Voice.MALE: "en-gb+m3"}
+DEFAULT_WORDS_PER_MINUTE = 175
+# After the online engine fails, use the offline one for this long before trying online again.
+ONLINE_RETRY_DELAY_SECONDS = 60
+EXTERNAL_COMMAND_TIMEOUT_SECONDS = 30
+
+
+def is_female_voice_description(description: str) -> bool:
+    return FEMALE_VOICE_PATTERN.search(description) is not None
+
+
+def is_male_voice_description(description: str) -> bool:
+    return MALE_VOICE_PATTERN.search(description) is not None and not is_female_voice_description(description)
+
+
+def choose_voice_index(descriptions: List[str], wanted_voice: Voice, configured_name: str) -> Optional[int]:
+    """Picks a voice by configured name first, then by known male or female voice names."""
+    if configured_name:
+        configured_match = next(
+            (index for index, description in enumerate(descriptions) if configured_name.lower() in description.lower()),
+            None,
+        )
+        if configured_match is not None:
+            return configured_match
+    is_wanted = is_female_voice_description if wanted_voice == Voice.FEMALE else is_male_voice_description
+    return next((index for index, description in enumerate(descriptions) if is_wanted(description)), None)
+
+
+def _read_and_delete_file(path: str) -> bytes:
+    try:
+        with open(path, "rb") as audio_file:
+            return audio_file.read()
+    finally:
+        os.remove(path)
+
+
+def _create_temporary_wave_path() -> str:
+    file_descriptor, wave_path = tempfile.mkstemp(suffix=".wav", prefix="mom-narrator-")
+    os.close(file_descriptor)
+    return wave_path
+
+
+class EdgeTextToSpeech:
+    """Microsoft Edge neural voices through the edge-tts package. Needs an internet connection."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._event_loop: Optional[asyncio.AbstractEventLoop] = None
+
+    def synthesize_into(self, text: str, voice: Voice, audio: GrowingAudio) -> None:
+        """Appends MP3 audio as it arrives, so playback can start before the whole sentence is done."""
+        # One long-lived selector loop: Windows' default proactor loop prints "Event loop is closed" noise.
+        if self._event_loop is None:
+            self._event_loop = asyncio.SelectorEventLoop()
+        audio.file_format = MP3_FORMAT
+        self._event_loop.run_until_complete(self._stream_into(text, voice, audio))
+
+    async def _stream_into(self, text: str, voice: Voice, audio: GrowingAudio) -> None:
+        import edge_tts
+
+        is_female = voice == Voice.FEMALE
+        voice_name = self._settings.edge_female_voice if is_female else self._settings.edge_male_voice
+        pitch_hz = self._settings.edge_female_pitch_hz if is_female else self._settings.edge_male_pitch_hz
+        communicate = edge_tts.Communicate(
+            text, voice_name, rate=f"{self._settings.speech_rate_percent:+d}%", pitch=f"{pitch_hz:+d}Hz",
+        )
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                audio.append(chunk["data"])
+        if audio.byte_count == 0:
+            raise RuntimeError("edge-tts returned no audio")
+
+
+class WindowsSapiTextToSpeech:
+    """The voices installed in Windows, through the SAPI COM interface. Works offline."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._sapi_voice = None
+        self._voice_tokens: List[Tuple[str, object]] = []
+
+    def _initialize(self) -> None:
+        import comtypes
+        import comtypes.client
+
+        comtypes.CoInitialize()
+        self._sapi_voice = comtypes.client.CreateObject("SAPI.SpVoice")
+        for registry_key in WINDOWS_VOICE_REGISTRY_KEYS:
+            self._voice_tokens.extend(self._list_voice_tokens(registry_key))
+        LOGGER.info("Windows voices: %s", ", ".join(description for description, _ in self._voice_tokens))
+
+    @staticmethod
+    def _list_voice_tokens(registry_key: str) -> List[Tuple[str, object]]:
+        import comtypes
+        import comtypes.client
+
+        try:
+            category = comtypes.client.CreateObject("SAPI.SpObjectTokenCategory")
+            category.SetId(registry_key, False)
+            tokens = category.EnumerateTokens()
+            return [(tokens.Item(index).GetDescription(), tokens.Item(index)) for index in range(tokens.Count)]
+        except comtypes.COMError as error:
+            LOGGER.info("No voices under %s: %s", registry_key, error)
+            return []
+
+    def _select_voice(self, voice: Voice) -> bool:
+        """Selects the voice and returns True when a stand-in with lowered pitch is needed."""
+        configured_name = self._settings.system_female_voice if voice == Voice.FEMALE else self._settings.system_male_voice
+        descriptions = [description for description, _ in self._voice_tokens]
+        voice_index = choose_voice_index(descriptions, voice, configured_name)
+        if voice_index is None and self._voice_tokens:
+            self._sapi_voice.Voice = self._voice_tokens[0][1]
+            return voice == Voice.MALE
+        if voice_index is not None:
+            self._sapi_voice.Voice = self._voice_tokens[voice_index][1]
+        return False
+
+    def synthesize(self, text: str, voice: Voice) -> bytes:
+        import comtypes.client
+
+        if self._sapi_voice is None:
+            self._initialize()
+        needs_lowered_pitch = self._select_voice(voice)
+        self._sapi_voice.Rate = max(-10, min(10, round(self._settings.speech_rate_percent / 10)))
+        spoken_xml = escape(text)
+        if needs_lowered_pitch:
+            spoken_xml = f'<pitch absmiddle="{SAPI_LOWERED_PITCH}">{spoken_xml}</pitch>'
+        wave_path = _create_temporary_wave_path()
+        file_stream = comtypes.client.CreateObject("SAPI.SpFileStream")
+        file_stream.Open(wave_path, SAPI_CREATE_FOR_WRITE)
+        try:
+            self._sapi_voice.AudioOutputStream = file_stream
+            self._sapi_voice.Speak(spoken_xml, SAPI_SPEAK_XML)
+        finally:
+            file_stream.Close()
+        return _read_and_delete_file(wave_path)
+
+
+class CommandLineTextToSpeech:
+    """eSpeak NG on Linux, or the built-in "say" command on macOS. Works offline."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+
+    def _words_per_minute(self) -> int:
+        return int(DEFAULT_WORDS_PER_MINUTE * (1 + self._settings.speech_rate_percent / 100))
+
+    def _build_command(self, text: str, voice: Voice, wave_path: str) -> List[str]:
+        configured_name = self._settings.system_female_voice if voice == Voice.FEMALE else self._settings.system_male_voice
+        if sys.platform == "darwin":
+            command = ["say", "--data-format=LEI16@22050", "-o", wave_path, "-r", str(self._words_per_minute())]
+            if configured_name:
+                command += ["-v", configured_name]
+            return command + [text]
+        espeak_program = shutil.which("espeak-ng") or shutil.which("espeak")
+        if espeak_program is None:
+            raise RuntimeError("Install espeak-ng for offline voices (for example: sudo apt install espeak-ng)")
+        espeak_voice = configured_name or ESPEAK_VOICES[voice]
+        return [espeak_program, "-v", espeak_voice, "-s", str(self._words_per_minute()), "-w", wave_path, text]
+
+    def synthesize(self, text: str, voice: Voice) -> bytes:
+        wave_path = _create_temporary_wave_path()
+        subprocess.run(self._build_command(text, voice, wave_path), check=True, timeout=EXTERNAL_COMMAND_TIMEOUT_SECONDS,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        return _read_and_delete_file(wave_path)
+
+
+def create_offline_engine(settings: Settings):
+    if sys.platform == "win32":
+        return WindowsSapiTextToSpeech(settings)
+    return CommandLineTextToSpeech(settings)
+
+
+class TextToSpeech:
+    """Uses the engine chosen in the settings, and falls back to the offline engine on errors."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+        self._online_engine = EdgeTextToSpeech(settings)
+        self._offline_engine = create_offline_engine(settings)
+        self._online_failed_at: Optional[float] = None
+
+    def _should_try_online(self) -> bool:
+        if self._settings.tts_engine != "edge":
+            return False
+        return self._online_failed_at is None or time.monotonic() - self._online_failed_at > ONLINE_RETRY_DELAY_SECONDS
+
+    def _synthesize_offline_into(self, text: str, voice: Voice, audio: GrowingAudio) -> None:
+        audio.file_format = WAV_FORMAT
+        audio.append(self._offline_engine.synthesize(text, voice))
+
+    def _try_online_then_offline(self, text: str, voice: Voice, audio: GrowingAudio) -> None:
+        try:
+            self._online_engine.synthesize_into(text, voice, audio)
+        except Exception as error:  # edge-tts raises many network and protocol error types
+            self._online_failed_at = time.monotonic()
+            if audio.byte_count > 0:
+                raise
+            LOGGER.warning("Online voice failed, using the offline voice instead: %s", error)
+            self._synthesize_offline_into(text, voice, audio)
+
+    def synthesize_into(self, text: str, voice: Voice, audio: GrowingAudio) -> None:
+        """Fills audio with the spoken text and always marks it finished, with the error if one happened."""
+        try:
+            if self._should_try_online():
+                self._try_online_then_offline(text, voice, audio)
+            else:
+                self._synthesize_offline_into(text, voice, audio)
+            audio.finish()
+        except Exception as error:  # report any engine failure to the player instead of hanging it
+            audio.finish(error)
+            raise

@@ -1,0 +1,200 @@
+from mom_narrator.screen_text import ScreenText
+from mom_narrator.settings import DEFAULT_IGNORED_BUTTON_LABELS, settings_from_dictionary
+from mom_narrator.speech_planner import (
+    CheckPart, ReadingMode, Speaker, SpeechOptions, Voice, plan_speech, resolve_voice, split_into_sentences,
+)
+
+
+def plan(main_text, buttons=(), **option_values):
+    options = SpeechOptions(ignored_button_labels=list(DEFAULT_IGNORED_BUTTON_LABELS), **option_values)
+    return plan_speech(ScreenText(main_text, list(buttons)), options)
+
+
+def test_placement_sentences_are_skipped_by_default():
+    segments = plan("You step into the house. Place your Investigator figures as indicated. Place an Explore token.")
+    assert [segment.text for segment in segments] == ["You step into the house."]
+
+
+def test_placement_sentences_are_read_when_enabled():
+    segments = plan("You step into the house. Place an Explore token.", should_read_placement=True)
+    assert len(segments) == 2
+
+
+def test_placing_an_item_is_always_read():
+    segments = plan("You spot something useful. Place the Convincing Dummy Common Item as indicated. "
+                    "Place an Explore token.")
+    assert [segment.text for segment in segments] == [
+        "You spot something useful.", "Place the Convincing Dummy Common Item as indicated.",
+    ]
+    assert all(segment.shorten_gap_to_seconds is None for segment in segments)
+
+
+def test_choices_without_quotes_are_not_read():
+    monster_attack = plan("The Hunting Horror moves 3 spaces. Then it attacks that investigator.",
+                          ["The monster attacks.", "No investigators within range."])
+    item_use = plan("The journal of Lilith Vanderbilt.", ["Cancel", "Read."])
+    assert [segment.speaker for segment in monster_attack + item_use] == [Speaker.NARRATOR] * 3
+
+
+def test_comma_before_a_short_ending_gets_a_pause():
+    segments = plan("The creature lurches to the ground, dead. Hearing the monster's final fate, the old man in "
+                    "the kitchen cautiously steps out. It costs 1,000 dollars.", comma_pause_seconds=0.3)
+    assert [(segment.text, segment.shorten_gap_to_seconds) for segment in segments] == [
+        ("The creature lurches to the ground,", None), ("dead.", 0.3),
+        ("Hearing the monster's final fate, the old man in the kitchen cautiously steps out.", None),
+        ("It costs 1,000 dollars.", None),
+    ]
+
+
+def test_commas_are_left_to_the_voice_by_default():
+    segments = plan("The creature lurches to the ground, dead.")
+    assert [segment.text for segment in segments] == ["The creature lurches to the ground, dead."]
+
+
+def test_semicolon_ends_a_sentence_but_not_inside_a_skill_test():
+    segments = plan("You charge it head-on (Agility; 2). If you fail, the beast reacts quickly, hurling you "
+                    "backward; move 1 space away from the Dining Room.")
+    assert [segment.text for segment in segments] == [
+        "You charge it head-on", "(Agility; 2).", "If you fail, the beast reacts quickly, hurling you backward;",
+        "move 1 space away from the Dining Room.",
+    ]
+
+
+def test_item_pick_up_reminder_is_skipped_unless_placement_is_read():
+    text = "Place the Knife Common Item as indicated. An investigator can pick up an Item in his space as part of " \
+           "the Trade action."
+    assert [segment.text for segment in plan(text)] == ["Place the Knife Common Item as indicated."]
+    assert len(plan(text, should_read_placement=True)) == 2
+
+
+def test_a_skill_test_in_parentheses_gets_a_sentence_pause():
+    segments = plan("You dig through the desk, looking for anything of interest (Observation).")
+    assert [segment.text for segment in segments] == [
+        "You dig through the desk, looking for anything of interest", "(Observation).",
+    ]
+
+
+def test_a_comma_inside_a_pass_sentence_does_not_start_a_new_part():
+    segments = plan("Test Will (Will; 2). If you pass, good. If you fail, bad.", should_stop_on_checks=True,
+                    comma_pause_seconds=0.3)
+    parts = [segment.check_part for segment in segments]
+    assert parts[0] == CheckPart.NONE
+    assert CheckPart.PASS in parts and parts[-1] == CheckPart.FAIL
+
+
+def test_standard_buttons_are_not_read():
+    segments = plan("A pile of papers sits on a table.", ["Cancel", "Search", "Continue"])
+    assert [segment.text for segment in segments] == ["A pile of papers sits on a table."]
+
+
+def test_dialog_choices_are_read_after_a_pause():
+    segments = plan("Hello.", ['"Are you okay?"', '"Where is Mr. Vanderbilt?"', "Ignore him."])
+    choices = segments[1:]
+    assert [segment.text for segment in choices] == ["Are you okay?", "Where is Mr. Vanderbilt?", "Ignore him."]
+    assert all(segment.pause_before_seconds == 0.5 for segment in choices)
+    assert all(segment.speaker == Speaker.CHOICE for segment in choices)
+
+
+def test_sentence_pause_goes_between_sentences_only():
+    screen_text = ScreenText("One. Two. Three.", [])
+    segments = plan(screen_text.main_text, sentence_pause_seconds=0.8)
+    assert [segment.pause_before_seconds for segment in segments] == [0.0, 0.8, 0.8]
+
+
+def test_old_settings_get_voices_that_still_exist():
+    settings = settings_from_dictionary({"edge_female_voice": "en-GB-SoniaNeural", "edge_male_voice": "en-GB-RyanNeural"})
+    assert settings.edge_female_voice == "en-US-MichelleNeural"
+    assert settings.edge_male_voice == "en-US-BrianNeural"
+    old_defaults = settings_from_dictionary({"settings_version": 2, "edge_female_voice": "en-US-AvaNeural",
+                                             "edge_male_voice": "en-US-ChristopherNeural"})
+    assert (old_defaults.edge_female_voice, old_defaults.edge_male_voice) == ("en-US-MichelleNeural",
+                                                                               "en-US-BrianNeural")
+    kept = settings_from_dictionary({"settings_version": 3, "edge_female_voice": "en-US-AvaNeural",
+                                     "comma_pause_seconds": 0.15})
+    assert kept.edge_female_voice == "en-US-AvaNeural"
+    assert kept.comma_pause_seconds == 0.0
+    assert settings_from_dictionary({"settings_version": 4, "comma_pause_seconds": 0.3}).comma_pause_seconds == 0.3
+
+
+CHECK_TEXT = (
+    "The creature roars, and as you pull the trigger, your weapon roars back (Will; 2). "
+    "If you pass, your shots impact the creature. The monster suffers damage. "
+    "If you fail, the noise overwhelms you."
+)
+
+
+def test_pass_and_fail_parts_are_marked_when_stopping_on_checks():
+    segments = plan(CHECK_TEXT, ["Continue"], should_stop_on_checks=True)
+
+    assert [segment.check_part for segment in segments] == [
+        CheckPart.NONE, CheckPart.NONE, CheckPart.PASS, CheckPart.PASS, CheckPart.FAIL,
+    ]
+
+
+def test_check_still_stops_when_ocr_lost_the_end_of_the_sentence_before_it():
+    text = "You hammer it with your fists (Strength If you pass, it suffers 3 damage. If you fail, nothing happens."
+    segments = plan(text, should_stop_on_checks=True)
+    assert [(segment.text, segment.check_part) for segment in segments] == [
+        ("You hammer it with your fists", CheckPart.NONE),
+        ("(Strength", CheckPart.NONE),
+        ("If you pass, it suffers 3 damage.", CheckPart.PASS),
+        ("If you fail, nothing happens.", CheckPart.FAIL),
+    ]
+
+
+def test_checks_are_not_marked_when_the_setting_is_off():
+    segments = plan(CHECK_TEXT)
+    assert all(segment.check_part == CheckPart.NONE for segment in segments)
+
+
+def test_a_fail_sentence_without_a_pass_part_is_read_normally():
+    segments = plan("Test Will. If you fail, suffer 1 Horror.", should_stop_on_checks=True)
+
+    assert all(segment.check_part == CheckPart.NONE for segment in segments)
+
+
+def test_quote_mark_misread_as_apostrophe_is_dropped():
+    segments = plan("\"'Those ruffians took Mr. Vanderbilt to the yard.\"")
+    assert segments[0].text == "Those ruffians took Mr. Vanderbilt to the yard."
+
+
+def test_abbreviations_do_not_end_sentences():
+    assert split_into_sentences("Where is Mr. Vanderbilt? He left.") == ["Where is Mr. Vanderbilt?", "He left."]
+
+
+def test_quote_after_a_man_is_spoken_by_a_man():
+    segments = plan('The old man brushes himself off. "You came just in time! Thank you.')
+    assert [segment.speaker for segment in segments] == [Speaker.NARRATOR, Speaker.QUOTE_MALE, Speaker.QUOTE_MALE]
+
+
+def test_quote_after_a_woman_is_spoken_by_a_woman_in_auto_mode():
+    segments = plan('The maid looks up at him. "Run," she whispers.')
+    quote = next(segment for segment in segments if segment.speaker != Speaker.NARRATOR)
+    assert quote.speaker == Speaker.QUOTE_FEMALE
+    assert resolve_voice(quote, ReadingMode.AUTO) == Voice.FEMALE
+    assert resolve_voice(quote, ReadingMode.MALE) == Voice.MALE
+
+
+def test_quote_uses_narration_after_it_when_nothing_comes_before():
+    segments = plan('"Get out of my house!" the old woman screams.')
+    assert segments[0].speaker == Speaker.QUOTE_FEMALE
+
+
+def test_auto_mode_narration_is_male_and_fixed_modes_override_everything():
+    segments = plan('The girl smiles. "Hello there."')
+    assert resolve_voice(segments[0], ReadingMode.AUTO) == Voice.MALE
+    assert resolve_voice(segments[1], ReadingMode.AUTO) == Voice.FEMALE
+    assert resolve_voice(segments[0], ReadingMode.FEMALE) == Voice.FEMALE
+
+
+def test_woman_narrator_setting_keeps_quotes_by_the_speakers_gender():
+    segments = plan('The old man brushes himself off. "You came just in time!"')
+    assert resolve_voice(segments[0], ReadingMode.AUTO, narrator_voice=Voice.FEMALE) == Voice.FEMALE
+    assert resolve_voice(segments[1], ReadingMode.AUTO, narrator_voice=Voice.FEMALE) == Voice.MALE
+
+
+def test_quote_without_a_known_speaker_uses_the_narrator_voice():
+    segments = plan('"Who goes there?"')
+    assert segments[0].speaker == Speaker.QUOTE_UNKNOWN
+    assert resolve_voice(segments[0], ReadingMode.AUTO) == Voice.MALE
+    assert resolve_voice(segments[0], ReadingMode.AUTO, narrator_voice=Voice.FEMALE) == Voice.FEMALE
