@@ -107,8 +107,9 @@ installed, a female voice with a lowered pitch is used for the man's voice.
 
 ## Settings
 
-The window has the common settings. **Open settings folder** opens `settings.json` for the rest
-(close the app before editing it):
+The window has the common settings. **Reset all settings...** puts every setting back to its default after
+asking you to confirm (if your keys were changed, restart the app to use the default keys).
+**Open settings folder** opens `settings.json` for the rest (close the app before editing it):
 
 | Setting | Meaning |
 | --- | --- |

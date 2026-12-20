@@ -1,5 +1,5 @@
 from mom_narrator.screen_text import ScreenText
-from mom_narrator.settings import DEFAULT_IGNORED_BUTTON_LABELS, settings_from_dictionary
+from mom_narrator.settings import DEFAULT_IGNORED_BUTTON_LABELS, Settings, reset_to_defaults, settings_from_dictionary
 from mom_narrator.speech_planner import (
     CheckPart, ReadingMode, Speaker, SpeechOptions, Voice, plan_speech, resolve_voice, split_into_sentences,
 )
@@ -208,3 +208,9 @@ def test_paragraph_after_the_fail_part_is_read_after_either_outcome():
         ("If you fail, the words leave your mind.", CheckPart.FAIL),
         ("Then flip the Spell you attacked with.", CheckPart.AFTER_CHECK),
     ]
+
+def test_reset_to_defaults_changes_the_same_settings_object():
+    settings = settings_from_dictionary({"settings_version": 4, "read_placement": True, "comma_pause_seconds": 0.3,
+                                         "edge_male_voice": "en-US-GuyNeural", "hotkeys": {"read_male": "n"}})
+    reset_to_defaults(settings)
+    assert settings == Settings()

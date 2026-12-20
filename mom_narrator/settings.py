@@ -116,6 +116,13 @@ def settings_from_dictionary(values: Dict[str, Any]) -> Settings:
     return settings
 
 
+def reset_to_defaults(settings: Settings) -> None:
+    """Changes the settings object in place, because the rest of the app holds and reads this same object."""
+    default_settings = Settings()
+    for settings_field in fields(Settings):
+        setattr(settings, settings_field.name, getattr(default_settings, settings_field.name))
+
+
 def load_settings(settings_directory: Path = None) -> Settings:
     settings_path = (settings_directory or get_settings_directory()) / SETTINGS_FILE_NAME
     if not settings_path.exists():

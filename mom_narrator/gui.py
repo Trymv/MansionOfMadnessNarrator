@@ -8,11 +8,11 @@ import subprocess
 import sys
 import tkinter as tk
 from pathlib import Path
-from tkinter import ttk
+from tkinter import messagebox, ttk
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from .settings import FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, Settings
+from .settings import FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, Settings, reset_to_defaults
 from .speech_planner import Voice
 
 WINDOW_TITLE = "MoM Narrator"
@@ -97,9 +97,37 @@ class NarratorWindow:
         main_frame = ttk.Frame(self.root, padding=12)
         main_frame.pack(fill=tk.BOTH, expand=True)
         ttk.Label(main_frame, textvariable=self._status_text, font=("TkDefaultFont", 12, "bold")).pack(anchor=tk.W)
-        self._build_hotkey_legend(main_frame)
-        self._build_options(main_frame)
+        # The keys and settings sit in their own frame so a reset can rebuild them with the new values.
+        self._settings_frame = ttk.Frame(main_frame)
+        self._settings_frame.pack(fill=tk.X)
+        self._build_settings_widgets()
         self._build_log(main_frame)
+
+    def _build_settings_widgets(self) -> None:
+        self._build_hotkey_legend(self._settings_frame)
+        self._build_options(self._settings_frame)
+
+    def _confirm_and_reset_settings(self) -> None:
+        is_confirmed = messagebox.askyesno(
+            "Reset all settings",
+            "Are you sure you want to reset all settings to their defaults?\n\n"
+            "This also resets the voices, the keys and the game window title. It cannot be undone.",
+            icon=messagebox.WARNING, default=messagebox.NO, parent=self.root,
+        )
+        if is_confirmed:
+            self._reset_settings()
+
+    def _reset_settings(self) -> None:
+        old_hotkeys = self._settings.hotkeys
+        reset_to_defaults(self._settings)
+        self._on_settings_changed()
+        for widget in self._settings_frame.winfo_children():
+            widget.destroy()
+        self._build_settings_widgets()
+        self.show_status("Settings reset to defaults")
+        if self._settings.hotkeys != old_hotkeys:
+            messagebox.showinfo("Reset all settings", "Restart MoM Narrator to use the default keys.",
+                                parent=self.root)
 
     def _build_hotkey_legend(self, parent: ttk.Frame) -> None:
         hotkeys = self._settings.hotkeys
@@ -226,8 +254,12 @@ class NarratorWindow:
                   foreground="gray").pack(anchor=tk.W)
         self._add_slider(frame, SliderSetting("Speed", "speech_rate_percent",
                                               minimum=-50, maximum=50, step=5, value_format="{:+d}%"))
-        ttk.Button(frame, text="Open settings folder (keys and more)",
-                   command=lambda: open_folder(self._settings_directory)).pack(anchor=tk.W, pady=(8, 0))
+        button_row = ttk.Frame(frame)
+        button_row.pack(fill=tk.X, pady=(8, 0))
+        ttk.Button(button_row, text="Open settings folder (keys and more)",
+                   command=lambda: open_folder(self._settings_directory)).pack(side=tk.LEFT)
+        ttk.Button(button_row, text="Reset all settings...",
+                   command=self._confirm_and_reset_settings).pack(side=tk.RIGHT)
         self._build_voice_options(parent)
 
     def _build_voice_options(self, parent: ttk.Frame) -> None:
