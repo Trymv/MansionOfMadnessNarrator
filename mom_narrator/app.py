@@ -172,6 +172,7 @@ def run_app(settings_directory: Path) -> None:
             hotkeys.pause: controller.toggle_pause,
             hotkeys.stop: controller.stop,
             hotkeys.read_fail: controller.read_fail_part,
+            hotkeys.read_both_check_parts: controller.read_both_check_parts,
         },
         build_key_filter(settings, window),
     )

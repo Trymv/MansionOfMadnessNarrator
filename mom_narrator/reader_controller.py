@@ -99,15 +99,23 @@ class ReaderController:
             if self._state == ReaderState.AWAITING_CHECK:
                 self._start_check_part(CheckPart.FAIL)
 
-    def _start_check_part(self, part: CheckPart) -> None:
-        """Reads the chosen part, then what comes after the whole check, such as "Then flip the Spell ..."."""
+    def read_both_check_parts(self) -> None:
+        """For when one player passes and another fails the same check."""
+        with self._lock:
+            if self._state == ReaderState.AWAITING_CHECK:
+                self._start_check_part(CheckPart.PASS, should_read_other_part=True)
+
+    def _start_check_part(self, part: CheckPart, should_read_other_part: bool = False) -> None:
+        """Reads the chosen part (the pass part comes before the fail part), then what comes after the whole
+        check, such as "Then flip the Spell ..."."""
         start_index = _first_index_of_part(self._segments, part)
         if start_index >= len(self._segments):
             self._clear_segments()
             self._set_state(ReaderState.IDLE, f"no {part.value} part found")
             return
-        other_part = CheckPart.FAIL if part == CheckPart.PASS else CheckPart.PASS
-        self._segments = [segment for segment in self._segments if segment.check_part != other_part]
+        if not should_read_other_part:
+            other_part = CheckPart.FAIL if part == CheckPart.PASS else CheckPart.PASS
+            self._segments = [segment for segment in self._segments if segment.check_part != other_part]
         self._end_index = len(self._segments)
         self._segment_index = _first_index_of_part(self._segments, part)
         self._check_part_being_read = part

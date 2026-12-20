@@ -17,11 +17,13 @@ It takes a screenshot, finds the dialog text with offline OCR, and speaks it wit
 | **P** | Pause. Press **P** again to resume with the same voice, or **G**, **B** or **R** to resume with that voice instead. A sentence that was cut off starts again from its beginning. |
 | **S** | Stop. The next read takes a new screenshot and starts from the beginning. |
 | **F** | At a pass/fail check: read only the "If you fail..." part (see below). |
+| **Shift+R** | At a pass/fail check: read the pass part, then the fail part, for when one player passes and another fails. |
 
 ### Pass/fail checks
 
 When the text has a test with two outcomes ("If you pass, ... If you fail, ..."), reading stops just before
-"If you pass" and waits for you to roll. Then press **R** to hear the pass part, or **F** to hear the fail part.
+"If you pass" and waits for you to roll. Then press **R** to hear the pass part, **F** to hear the fail part,
+or **Shift+R** to hear both.
 Either way, a paragraph after the whole check, such as "Then flip the Spell you attacked with.", is read
 afterwards too. **S** stops. The outcome is read in the voice you started reading with.
 Untick **Stop on pass/fail checks** in the window to read everything straight through.
@@ -113,7 +115,7 @@ asking you to confirm (if your keys were changed, restart the app to use the def
 
 | Setting | Meaning |
 | --- | --- |
-| `hotkeys` | The six keys. |
+| `hotkeys` | The seven keys: a letter (`"r"`) or a letter with Shift (`"shift+r"`). A letter pressed with Shift only triggers its Shift key. |
 | `stop_on_pass_fail_checks` | Wait at pass/fail checks (also in the window). |
 | `auto_narrator_voice` | `"male"` or `"female"`: the **R** key's voice (also in the window). |
 | `edge_female_voice`, `edge_male_voice` | Online voice names (also in the window). Any name from `edge-tts --list-voices` works. |

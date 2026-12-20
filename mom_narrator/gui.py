@@ -12,6 +12,7 @@ from tkinter import messagebox, ttk
 from dataclasses import dataclass
 from typing import Callable, Optional
 
+from .hotkeys import describe_hotkey
 from .settings import FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, Settings, reset_to_defaults
 from .speech_planner import Voice
 
@@ -130,15 +131,16 @@ class NarratorWindow:
                                 parent=self.root)
 
     def _build_hotkey_legend(self, parent: ttk.Frame) -> None:
-        hotkeys = self._settings.hotkeys
+        keys = {name: describe_hotkey(value) for name, value in vars(self._settings.hotkeys).items()}
         legend = (
-            f"{hotkeys.read_female.upper()}  read with a woman's voice\n"
-            f"{hotkeys.read_male.upper()}  read with a man's voice\n"
-            f"{hotkeys.read_auto.upper()}  read with the voice chosen below, quotes by the speaker's gender\n"
-            f"{hotkeys.pause.upper()}  pause / resume (G, B or R also resume, in their voice)\n"
-            f"{hotkeys.stop.upper()}  stop\n"
-            f"At a pass/fail check: {hotkeys.read_auto.upper()} reads the pass part, "
-            f"{hotkeys.read_fail.upper()} reads the fail part"
+            f"{keys['read_female']}  read with a woman's voice\n"
+            f"{keys['read_male']}  read with a man's voice\n"
+            f"{keys['read_auto']}  read with the voice chosen below, quotes by the speaker's gender\n"
+            f"{keys['pause']}  pause / resume ({keys['read_female']}, {keys['read_male']} or {keys['read_auto']} "
+            f"also resume, in their voice)\n"
+            f"{keys['stop']}  stop\n"
+            f"At a pass/fail check: {keys['read_auto']} reads the pass part, {keys['read_fail']} the fail part,\n"
+            f"{keys['read_both_check_parts']} both (when one player passes and another fails)"
         )
         frame = ttk.LabelFrame(parent, text="Keys", padding=8)
         frame.pack(fill=tk.X, pady=(10, 0))

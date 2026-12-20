@@ -37,6 +37,8 @@ class HotkeySettings:
     # Also chooses the pass part of a pass/fail check.
     read_auto: str = "r"
     read_fail: str = "f"
+    # At a pass/fail check: the pass part, then the fail part (one player passed, another failed).
+    read_both_check_parts: str = "shift+r"
 
 
 CURRENT_SETTINGS_VERSION = 4

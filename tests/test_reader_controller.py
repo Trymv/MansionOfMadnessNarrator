@@ -206,3 +206,14 @@ def test_comma_gap_is_cut_down_to_the_comma_pause(player):
     assert (first_leading, second_trailing) == (NO_TRIM, NO_TRIM)
     assert first_trailing.trim_seconds == second_leading.trim_seconds == TRIM_ALL_SECONDS
     assert (first_trailing.keep_seconds, second_leading.keep_seconds) == (pytest.approx(0.15), pytest.approx(0.05))
+
+def test_shift_r_at_a_check_reads_both_parts_and_what_follows(player):
+    controller = make_controller(segments=make_check_segments())
+    controller.read_both_check_parts()
+    assert controller.state == ReaderState.IDLE
+    controller.request_reading(ReadingMode.MALE)
+    wait_until(lambda: controller.state == ReaderState.AWAITING_CHECK)
+    controller.read_both_check_parts()
+    wait_until(lambda: controller.state == ReaderState.IDLE)
+    assert player.finished == ["intro:male", "pass one:male", "pass two:male", "fail one:male", "flip:male",
+                               "choice:male"]

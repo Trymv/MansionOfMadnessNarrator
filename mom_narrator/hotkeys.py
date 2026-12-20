@@ -1,6 +1,7 @@
 """Global hotkeys through pynput, so keys work while the game has focus.
 
-Keys are plain letters. Presses while Ctrl, Alt or the Windows/Command key is held are ignored,
+Keys are plain letters ("r") or a letter with Shift ("shift+r"). A letter pressed with Shift only triggers
+its "shift+" key, never the plain one. Presses while Ctrl, Alt or the Windows/Command key is held are ignored,
 and so are key-repeat presses from holding a key down.
 """
 from __future__ import annotations
@@ -12,16 +13,23 @@ from pynput import keyboard
 
 LOGGER = logging.getLogger(__name__)
 
-MODIFIER_KEYS = {
+SHIFT_PREFIX = "shift+"
+BLOCKING_MODIFIER_KEYS = {
     keyboard.Key.ctrl, keyboard.Key.ctrl_l, keyboard.Key.ctrl_r,
     keyboard.Key.alt, keyboard.Key.alt_l, keyboard.Key.alt_r, keyboard.Key.alt_gr,
     keyboard.Key.cmd, keyboard.Key.cmd_l, keyboard.Key.cmd_r,
 }
+SHIFT_KEYS = {keyboard.Key.shift, keyboard.Key.shift_r, getattr(keyboard.Key, "shift_l", keyboard.Key.shift)}
+BLOCKING_MODIFIER_PREFIX = "modifier:"
+SHIFT_IDENTIFIER_PREFIX = "shift-key:"
 
 
 def get_key_identifier(key) -> Optional[str]:
-    if key in MODIFIER_KEYS:
-        return f"modifier:{key}"
+    """A lower-case letter for letter keys, or a marker for a modifier key; None for other keys."""
+    if key in BLOCKING_MODIFIER_KEYS:
+        return f"{BLOCKING_MODIFIER_PREFIX}{key}"
+    if key in SHIFT_KEYS:
+        return f"{SHIFT_IDENTIFIER_PREFIX}{key}"
     character = getattr(key, "char", None)
     if character:
         return character.lower()
@@ -32,10 +40,23 @@ def get_key_identifier(key) -> Optional[str]:
     return None
 
 
+def normalize_hotkey(hotkey: str) -> str:
+    """"Shift + R", "shift+R" and "SHIFT+r" all become "shift+r"."""
+    return hotkey.replace(" ", "").lower()
+
+
+def describe_hotkey(hotkey: str) -> str:
+    """How a key is shown in the window: "R", or "Shift+R"."""
+    normalized_hotkey = normalize_hotkey(hotkey)
+    if normalized_hotkey.startswith(SHIFT_PREFIX):
+        return "Shift+" + normalized_hotkey[len(SHIFT_PREFIX):].upper()
+    return normalized_hotkey.upper()
+
+
 class HotkeyListener:
     def __init__(self, actions_by_key: Dict[str, Callable[[], None]],
                  should_handle_keys: Callable[[], bool]) -> None:
-        self._actions_by_key = {key.lower(): action for key, action in actions_by_key.items()}
+        self._actions_by_key = {normalize_hotkey(key): action for key, action in actions_by_key.items()}
         self._should_handle_keys = should_handle_keys
         self._pressed_keys: Set[str] = set()
         self._listener = keyboard.Listener(on_press=self._on_press, on_release=self._on_release)
@@ -46,18 +67,23 @@ class HotkeyListener:
     def stop(self) -> None:
         self._listener.stop()
 
-    def _is_modifier_held(self) -> bool:
-        return any(key.startswith("modifier:") for key in self._pressed_keys)
+    def _is_key_held(self, identifier_prefix: str) -> bool:
+        return any(key.startswith(identifier_prefix) for key in self._pressed_keys)
+
+    def find_action(self, key_identifier: str, is_shift_held: bool) -> Optional[Callable[[], None]]:
+        hotkey = SHIFT_PREFIX + key_identifier if is_shift_held else key_identifier
+        return self._actions_by_key.get(hotkey)
 
     def _on_press(self, key) -> None:
         key_identifier = get_key_identifier(key)
         if key_identifier is None:
             return
         is_repeat = key_identifier in self._pressed_keys
-        is_modifier_held = self._is_modifier_held()
+        is_blocking_modifier_held = self._is_key_held(BLOCKING_MODIFIER_PREFIX)
+        is_shift_held = self._is_key_held(SHIFT_IDENTIFIER_PREFIX)
         self._pressed_keys.add(key_identifier)
-        action = self._actions_by_key.get(key_identifier)
-        if action is None or is_repeat or is_modifier_held:
+        action = self.find_action(key_identifier, is_shift_held)
+        if action is None or is_repeat or is_blocking_modifier_held:
             return
         try:
             if self._should_handle_keys():
