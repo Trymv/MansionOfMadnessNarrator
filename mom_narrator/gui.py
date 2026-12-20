@@ -13,7 +13,10 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from .hotkeys import describe_hotkey
-from .settings import FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, Settings, reset_to_defaults
+from .settings import (
+    FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, Settings, describe_voice, reset_to_defaults,
+    use_british_storyteller_voices,
+)
 from .speech_planner import Voice
 
 WINDOW_TITLE = "MoM Narrator"
@@ -108,6 +111,18 @@ class NarratorWindow:
         self._build_hotkey_legend(self._settings_frame)
         self._build_options(self._settings_frame)
 
+    def _save_and_rebuild_settings_widgets(self) -> None:
+        """Saves the settings and rebuilds every control, so each shows a value changed in code."""
+        self._on_settings_changed()
+        for widget in self._settings_frame.winfo_children():
+            widget.destroy()
+        self._build_settings_widgets()
+
+    def _use_british_storyteller_voices(self) -> None:
+        use_british_storyteller_voices(self._settings)
+        self._save_and_rebuild_settings_widgets()
+        self.show_status("British voices chosen, at a slower storytelling pace. Press Preview to hear them.")
+
     def _confirm_and_reset_settings(self) -> None:
         is_confirmed = messagebox.askyesno(
             "Reset all settings",
@@ -121,10 +136,7 @@ class NarratorWindow:
     def _reset_settings(self) -> None:
         old_hotkeys = self._settings.hotkeys
         reset_to_defaults(self._settings)
-        self._on_settings_changed()
-        for widget in self._settings_frame.winfo_children():
-            widget.destroy()
-        self._build_settings_widgets()
+        self._save_and_rebuild_settings_widgets()
         self.show_status("Settings reset to defaults")
         if self._settings.hotkeys != old_hotkeys:
             messagebox.showinfo("Reset all settings", "Restart MoM Narrator to use the default keys.",
@@ -219,16 +231,18 @@ class NarratorWindow:
         current_voice = getattr(self._settings, setting_name)
         if current_voice not in choices:
             choices.insert(0, current_voice)
+        voices_by_description = {describe_voice(choice): choice for choice in choices}
         row = ttk.Frame(parent)
         row.pack(fill=tk.X, pady=(6, 0))
         ttk.Label(row, text="Woman" if is_female else "Man", width=SLIDER_LABEL_WIDTH).pack(side=tk.LEFT)
-        variable = tk.StringVar(value=current_voice)
+        variable = tk.StringVar(value=describe_voice(current_voice))
 
         def apply_voice(_event: object = None) -> None:
-            setattr(self._settings, setting_name, variable.get())
+            setattr(self._settings, setting_name, voices_by_description[variable.get()])
             self._on_settings_changed()
 
-        picker = ttk.Combobox(row, textvariable=variable, values=choices, state="readonly", width=28)
+        picker = ttk.Combobox(row, textvariable=variable, values=list(voices_by_description), state="readonly",
+                              width=28)
         picker.bind("<<ComboboxSelected>>", apply_voice)
         picker.pack(side=tk.LEFT, padx=8)
         ttk.Button(row, text="Preview", command=lambda: self._preview(voice)).pack(side=tk.LEFT)
@@ -241,6 +255,8 @@ class NarratorWindow:
     def _build_options(self, parent: ttk.Frame) -> None:
         frame = ttk.LabelFrame(parent, text="Settings", padding=8)
         frame.pack(fill=tk.X, pady=(10, 0))
+        self._add_slider(frame, SliderSetting("Volume", "volume_percent",
+                                              minimum=0, maximum=100, step=5, value_format="{:d}%"))
         self._add_checkbox(frame, "Read placement", "read_placement")
         self._add_checkbox(frame, "Stop on pass/fail checks", "stop_on_pass_fail_checks")
         self._build_auto_voice_choice(frame)
@@ -271,6 +287,12 @@ class NarratorWindow:
         ttk.Label(frame, text="Natural voices (lower depth = darker voice):").pack(anchor=tk.W, pady=(6, 0))
         self._add_voice_picker(frame, Voice.FEMALE)
         self._add_voice_picker(frame, Voice.MALE)
+        storyteller_row = ttk.Frame(frame)
+        storyteller_row.pack(fill=tk.X, pady=(8, 0))
+        ttk.Button(storyteller_row, text="British storyteller",
+                   command=self._use_british_storyteller_voices).pack(side=tk.LEFT)
+        ttk.Label(storyteller_row, text="Hollie and Oliver, a little slower", foreground="gray").pack(
+            side=tk.LEFT, padx=8)
 
     def _build_log(self, parent: ttk.Frame) -> None:
         frame = ttk.LabelFrame(parent, text="What was read", padding=4)

@@ -20,7 +20,7 @@ class FakePlayer:
         self.trims = []
         self.edge_trims = []
 
-    def play(self, audio, stop_event, leading=NO_TRIM, trailing=NO_TRIM):
+    def play(self, audio, stop_event, leading=NO_TRIM, trailing=NO_TRIM, get_volume=lambda: 1.0):
         label = audio.snapshot().decode()
         self.started.append(label)
         self.trims.append((round(leading.trim_seconds, 3), round(trailing.trim_seconds, 3)))

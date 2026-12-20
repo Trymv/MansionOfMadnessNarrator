@@ -64,6 +64,34 @@ MALE_VOICE_CHOICES = [
     "en-US-SteffanNeural", "en-US-RogerNeural", "en-GB-OliverNeural", "en-IE-ConnorNeural", "en-CA-LiamNeural",
 ]
 
+VOICE_ACCENTS = {
+    "en-US": "American", "en-GB": "British", "en-AU": "Australian", "en-IE": "Irish", "en-CA": "Canadian",
+    "en-NZ": "New Zealand",
+}
+# Voices Microsoft tags for reading novels. No British voice has that tag.
+STORYTELLER_VOICES = {
+    "en-US-MichelleNeural", "en-US-AriaNeural", "en-US-ChristopherNeural", "en-US-EricNeural", "en-US-GuyNeural",
+    "en-US-RogerNeural", "en-US-SteffanNeural",
+}
+BRITISH_FEMALE_VOICE = "en-GB-HollieNeural"
+BRITISH_MALE_VOICE = "en-GB-OliverNeural"
+# A slightly slower pace and a little more time between sentences give a told-story rhythm.
+STORYTELLER_SPEECH_RATE_PERCENT = -10
+STORYTELLER_SENTENCE_PAUSE_SECONDS = 0.2
+
+
+def describe_voice(voice_name: str) -> str:
+    """"en-GB-OliverNeural" becomes "Oliver (British)"; storyteller voices are marked."""
+    name_parts = voice_name.split("-")
+    if len(name_parts) < 3:
+        return voice_name
+    locale = "-".join(name_parts[:2])
+    person_name = "-".join(name_parts[2:]).replace("Neural", "")
+    details = [VOICE_ACCENTS.get(locale, locale)]
+    if voice_name in STORYTELLER_VOICES:
+        details.append("storyteller")
+    return f"{person_name} ({', '.join(details)})"
+
 
 @dataclass
 class Settings:
@@ -83,6 +111,7 @@ class Settings:
     system_female_voice: str = ""
     system_male_voice: str = ""
     speech_rate_percent: int = 0
+    volume_percent: int = 100
     sentence_pause_seconds: float = 0.0
     # Silence at each comma, shorter than the pause after a full stop. 0 leaves commas to the voice.
     comma_pause_seconds: float = 0.0
@@ -123,6 +152,14 @@ def reset_to_defaults(settings: Settings) -> None:
     default_settings = Settings()
     for settings_field in fields(Settings):
         setattr(settings, settings_field.name, getattr(default_settings, settings_field.name))
+
+
+def use_british_storyteller_voices(settings: Settings) -> None:
+    settings.edge_female_voice = BRITISH_FEMALE_VOICE
+    settings.edge_male_voice = BRITISH_MALE_VOICE
+    settings.tts_engine = "edge"
+    settings.speech_rate_percent = STORYTELLER_SPEECH_RATE_PERCENT
+    settings.sentence_pause_seconds = max(settings.sentence_pause_seconds, STORYTELLER_SENTENCE_PAUSE_SECONDS)
 
 
 def load_settings(settings_directory: Path = None) -> Settings:

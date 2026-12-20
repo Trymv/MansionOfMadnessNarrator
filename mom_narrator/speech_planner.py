@@ -96,6 +96,8 @@ ITEM_PICK_UP_REMINDER_PATTERN = re.compile(r"^\W*an investigator can pick up an 
 CHECK_PASS_PATTERN = re.compile(r"^\W*if\s+(\w+\s+){1,3}?pass(es)?\b", re.IGNORECASE)
 CHECK_FAIL_PATTERN = re.compile(r"^\W*if\s+(\w+\s+){1,3}?fails?\b", re.IGNORECASE)
 WORD_PATTERN = re.compile(r"[A-Za-z]+")
+# Some voices skip a "+" before a number: "(Lore +1)" must be heard as "Lore plus 1".
+PLUS_BEFORE_NUMBER_PATTERN = re.compile(r"\+\s*(?=\d)")
 MALE_WORDS = {
     "he", "him", "his", "himself", "man", "men", "boy", "gentleman", "butler", "mr", "sir",
     "father", "brother", "husband", "king", "lord", "uncle", "son", "priest", "monk", "nephew",
@@ -293,8 +295,12 @@ def plan_button_segments(button_labels: List[str], ignored_button_labels: Iterab
     return segments
 
 
+def spell_out_plus_signs(text: str) -> str:
+    return PLUS_BEFORE_NUMBER_PATTERN.sub("plus ", text)
+
+
 def plan_speech(screen_text: ScreenText, options: SpeechOptions) -> List[SpeechSegment]:
-    main_segments = plan_main_text_segments(screen_text.main_text, options)
+    main_segments = plan_main_text_segments(spell_out_plus_signs(screen_text.main_text), options)
     if options.should_stop_on_checks:
         mark_check_parts(main_segments)
     if not is_conversation(screen_text):

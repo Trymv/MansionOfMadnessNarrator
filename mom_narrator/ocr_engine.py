@@ -128,6 +128,11 @@ class OcrEngine:
     def _recognize_crops(self, crops: List[np.ndarray]) -> List[tuple]:
         return list(self._recognition_pool.map(self._recognize_crop, crops))
 
+    def read_region(self, image_bgr: np.ndarray, left: int, top: int, right: int, bottom: int) -> TextLine:
+        """Reads one line of text in a region the detector skipped."""
+        text, confidence = self._recognize_crop(image_bgr[top:bottom, left:right])
+        return TextLine(text=text.strip(), left=left, top=top, right=right, bottom=bottom, confidence=float(confidence))
+
     def read_lines(self, image_bgr: np.ndarray) -> List[TextLine]:
         minimum_height = image_bgr.shape[0] * MINIMUM_LINE_HEIGHT_RATIO
         boxes = [box for box in self._detect_text_boxes(image_bgr) if _box_height(box) >= minimum_height]

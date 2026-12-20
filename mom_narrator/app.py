@@ -161,6 +161,7 @@ def run_app(settings_directory: Path) -> None:
     controller = ReaderController(
         pipeline.capture_segments, TextToSpeech(settings).synthesize_into, window.show_status,
         get_auto_narrator_voice=lambda: Voice.FEMALE if settings.auto_narrator_voice == Voice.FEMALE.value else Voice.MALE,
+        get_volume=lambda: settings.volume_percent / 100,
     )
     window.on_preview_voice = controller.preview_voice
     hotkeys = settings.hotkeys

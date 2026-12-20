@@ -43,7 +43,8 @@ in other programs does not trigger anything. You can turn this off in the window
   with a short pause before each one. Other buttons, such as monster attack outcomes or an item's *Read.*, are
   not read, and *Continue*, *Cancel*, *Search*, *Reveal* and similar are never read.
 - Skill icons inside the text are read by name, for example "Suffer 2 Damage (Agility negates)", after a pause
-  as long as a full stop. The tile-set icon after tile names is recognised and skipped.
+  as long as a full stop. The tile-set icon after tile names is recognised and skipped. A bonus after an icon,
+  as in "(Lore +1)", is read as "Lore plus 1".
 - A semicolon gets the same pause as a full stop (not the one in a skill test such as "(Will; 2)").
 - **Comma pause** (off by default): a pause at a comma before a short ending of one or two words, as in
   "The creature lurches to the ground, dead." Commas before longer clauses are left to the voice.
@@ -101,8 +102,13 @@ python -m venv .venv
   If the online voices fail, the app switches to these automatically for a minute.
 
 In the window's **Voices** box you can pick the woman's and the man's voice, set each one's **depth** (lower is
-darker) and press **Preview** to hear it. The list leaves out Microsoft's "Multilingual" voices on purpose: they take
-2 to 8 seconds to start speaking.
+darker) and press **Preview** to hear it. Each voice shows its accent, and "storyteller" marks the voices Microsoft
+made for reading novels (all of them American). The list leaves out Microsoft's "Multilingual" voices on purpose: they
+take 2 to 8 seconds to start speaking.
+
+**British storyteller** picks the British voices Hollie and Oliver (the only natural British voices Microsoft offers),
+sets the speed to -10% and gives at least 0.2 s between sentences, for a told-story pace. Change any of these
+afterwards as you like.
 
 On Windows, add more offline voices in *Settings > Time & language > Speech > Manage voices*. If no male voice is
 installed, a female voice with a lowered pitch is used for the man's voice.
@@ -120,6 +126,8 @@ asking you to confirm (if your keys were changed, restart the app to use the def
 | `auto_narrator_voice` | `"male"` or `"female"`: the **R** key's voice (also in the window). |
 | `edge_female_voice`, `edge_male_voice` | Online voice names (also in the window). Any name from `edge-tts --list-voices` works. |
 | `edge_female_pitch_hz`, `edge_male_pitch_hz` | Voice depth in Hz (also in the window). Negative is darker. |
+| `volume_percent` | Reading volume, 0 to 100 (also in the window). A change is heard at once, even mid-sentence. |
+| `speech_rate_percent` | Speed, -50 to +50 (also in the window). |
 | `sentence_pause_seconds` | Change to the pause between sentences (also in the window). 0 is the voice's own pause, above 0 adds silence, below 0 (down to -1) trims the silence the voice leaves between sentences. |
 | `system_female_voice`, `system_male_voice` | Part of an offline voice's name, such as `Zira` or `George`. Empty picks one automatically. |
 | `game_window_title` | Part of the game's window title, used to find the game window. |

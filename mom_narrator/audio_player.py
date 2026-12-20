@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import threading
 import time
+from typing import Callable
 
 import miniaudio
 import numpy as np
@@ -16,6 +17,7 @@ POLL_INTERVAL_SECONDS = 0.03
 OUTPUT_SAMPLE_RATE = 24000
 OUTPUT_CHANNEL_COUNT = 1
 OUTPUT_SAMPLE_FORMAT = miniaudio.SampleFormat.SIGNED16
+FULL_VOLUME = 1.0
 
 
 class _GrowingAudioSource(miniaudio.StreamableSource):
@@ -30,15 +32,23 @@ class _GrowingAudioSource(miniaudio.StreamableSource):
         return chunk
 
 
-def _forward_until_finished(decoded_stream, finished_event: threading.Event, stop_event: threading.Event):
-    """A miniaudio stream generator that passes on decoded samples and marks when they run out."""
+def scale_to_volume(samples: np.ndarray, volume: float) -> np.ndarray:
+    if volume >= FULL_VOLUME:
+        return samples
+    return (samples.astype(np.float32) * max(0.0, volume)).astype(np.int16)
+
+
+def _forward_until_finished(decoded_stream, finished_event: threading.Event, stop_event: threading.Event,
+                            get_volume: Callable[[], float]):
+    """A miniaudio stream generator that passes on decoded samples at the current volume and marks when they
+    run out. The volume is read for every buffer, so moving the slider changes a sentence that is playing."""
     required_frame_count = yield b""
     has_samples = True
     while has_samples and not stop_event.is_set():
         samples = _next_decoded_samples(decoded_stream, required_frame_count)
         has_samples = len(samples) > 0
         if has_samples:
-            required_frame_count = yield samples
+            required_frame_count = yield scale_to_volume(samples, get_volume())
     finished_event.set()
 
 
@@ -79,7 +89,8 @@ def _create_decoded_stream(audio: GrowingAudio, stop_event: threading.Event):
 
 
 def play_audio(audio: GrowingAudio, stop_event: threading.Event,
-               leading: EdgeTrim = NO_TRIM, trailing: EdgeTrim = NO_TRIM) -> bool:
+               leading: EdgeTrim = NO_TRIM, trailing: EdgeTrim = NO_TRIM,
+               get_volume: Callable[[], float] = lambda: FULL_VOLUME) -> bool:
     """Blocks until the audio has played or stop_event is set. Returns True when it played to the end.
 
     leading and trailing shorten the silence at the start and end of the audio.
@@ -90,7 +101,7 @@ def play_audio(audio: GrowingAudio, stop_event: threading.Event,
     if trimmer.is_trimming:
         decoded_stream = _trim_silence(decoded_stream, trimmer, stop_event)
         next(decoded_stream)
-    stream = _forward_until_finished(decoded_stream, finished_event, stop_event)
+    stream = _forward_until_finished(decoded_stream, finished_event, stop_event, get_volume)
     next(stream)
     with miniaudio.PlaybackDevice(
         output_format=OUTPUT_SAMPLE_FORMAT,

@@ -61,8 +61,10 @@ class ReaderController:
     def __init__(self, capture_segments: Callable[[], List[SpeechSegment]],
                  synthesize: Callable[[str, Voice, GrowingAudio], None],
                  on_status_changed: Callable[[str], None],
-                 get_auto_narrator_voice: Callable[[], Voice] = lambda: Voice.MALE) -> None:
+                 get_auto_narrator_voice: Callable[[], Voice] = lambda: Voice.MALE,
+                 get_volume: Callable[[], float] = lambda: 1.0) -> None:
         self._get_auto_narrator_voice = get_auto_narrator_voice
+        self._get_volume = get_volume
         self._capture_segments = capture_segments
         self._synthesize = synthesize
         self._on_status_changed = on_status_changed
@@ -262,6 +264,7 @@ class ReaderController:
             audio, stop_event,
             leading=_gap_trim(segment, 1 - TRAILING_SHARE_OF_PAUSE_TRIM),
             trailing=_gap_trim(next_segment, TRAILING_SHARE_OF_PAUSE_TRIM),
+            get_volume=self._get_volume,
         )
 
     def _advance_segment_index(self, generation: int) -> None:
