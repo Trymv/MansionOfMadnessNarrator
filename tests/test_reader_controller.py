@@ -131,18 +131,19 @@ def make_check_segments():
         SpeechSegment("pass one", Speaker.NARRATOR, check_part=CheckPart.PASS),
         SpeechSegment("pass two", Speaker.NARRATOR, check_part=CheckPart.PASS),
         SpeechSegment("fail one", Speaker.NARRATOR, check_part=CheckPart.FAIL),
+        SpeechSegment("flip", Speaker.NARRATOR, check_part=CheckPart.AFTER_CHECK, starts_paragraph=True),
         SpeechSegment("choice", Speaker.CHOICE),
     ]
 
 
-def test_reading_stops_at_a_check_and_r_reads_only_the_pass_part(player):
+def test_reading_stops_at_a_check_and_r_reads_the_pass_part_and_what_follows_the_check(player):
     controller = make_controller(segments=make_check_segments())
     controller.request_reading(ReadingMode.FEMALE)
     wait_until(lambda: controller.state == ReaderState.AWAITING_CHECK)
     assert player.finished == ["intro:female"]
     controller.request_reading(ReadingMode.AUTO)
     wait_until(lambda: controller.state == ReaderState.IDLE)
-    assert player.finished == ["intro:female", "pass one:female", "pass two:female"]
+    assert player.finished == ["intro:female", "pass one:female", "pass two:female", "flip:female", "choice:female"]
 
 
 def test_f_at_a_check_reads_the_fail_part_and_what_follows(player):
@@ -151,7 +152,7 @@ def test_f_at_a_check_reads_the_fail_part_and_what_follows(player):
     wait_until(lambda: controller.state == ReaderState.AWAITING_CHECK)
     controller.read_fail_part()
     wait_until(lambda: controller.state == ReaderState.IDLE)
-    assert player.finished == ["intro:male", "fail one:male", "choice:male"]
+    assert player.finished == ["intro:male", "fail one:male", "flip:male", "choice:male"]
 
 
 def test_other_read_keys_and_f_do_nothing_outside_a_check(player):

@@ -21,8 +21,9 @@ It takes a screenshot, finds the dialog text with offline OCR, and speaks it wit
 ### Pass/fail checks
 
 When the text has a test with two outcomes ("If you pass, ... If you fail, ..."), reading stops just before
-"If you pass" and waits for you to roll. Then press **R** to hear only the pass part, or **F** to hear only the
-fail part (and any choices after it). **S** stops. The outcome is read in the voice you started reading with.
+"If you pass" and waits for you to roll. Then press **R** to hear the pass part, or **F** to hear the fail part.
+Either way, a paragraph after the whole check, such as "Then flip the Spell you attacked with.", is read
+afterwards too. **S** stops. The outcome is read in the voice you started reading with.
 Untick **Stop on pass/fail checks** in the window to read everything straight through.
 
 By default keys only work while the game window (or the MoM Narrator window) has focus, so typing

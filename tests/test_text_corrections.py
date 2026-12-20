@@ -1,6 +1,6 @@
 import pytest
 
-from mom_narrator.text_corrections import fix_misread_numbers
+from mom_narrator.text_corrections import fix_misread_numbers, fix_misread_punctuation
 
 
 @pytest.mark.parametrize("misread, expected", [
@@ -25,3 +25,16 @@ def test_misread_numbers_are_fixed(misread, expected):
 ])
 def test_the_word_i_and_real_text_are_left_alone(correct_text):
     assert fix_misread_numbers(correct_text) == correct_text
+
+
+def test_lost_parenthesis_before_a_skill_test_is_restored():
+    assert fix_misread_punctuation("their meaning Lore; 1). If") == "their meaning (Lore; 1). If"
+    assert fix_misread_punctuation("anything of interest Observation).") == "anything of interest (Observation)."
+    assert fix_misread_punctuation("(Will; 2) and (Agility)") == "(Will; 2) and (Agility)"
+    assert fix_misread_punctuation("Then suffer 2 Horror (Will negates).") == "Then suffer 2 Horror (Will negates)."
+
+
+def test_full_stop_before_a_small_letter_is_dropped():
+    assert fix_misread_punctuation("find yourself mumbling. unfamiliar words.") == \
+        "find yourself mumbling unfamiliar words."
+    assert fix_misread_punctuation("keeps the key in his... wait") == "keeps the key in his... wait"

@@ -11,11 +11,11 @@ from typing import List, Optional
 
 from .icon_detector import IconMatch
 from .ocr_engine import TextLine
-from .text_layout import TextBlock, TextRow
+from .text_layout import PARAGRAPH_BREAK, TextBlock, TextRow, is_row_in_same_paragraph
 
 TOKEN_PATTERN = re.compile(r"\S+")
 JUNK_PREFIX_PATTERN = re.compile(r"^\(*")
-JUNK_SUFFIX_PATTERN = re.compile(r"[);:,.!?\"'”]*$")
+JUNK_SUFFIX_PATTERN = re.compile(r"[);:,.!?\"'Ã¢â‚¬Â]*$")
 REAL_SINGLE_LETTER_WORDS = {"a", "A", "I"}
 CLOSING_PUNCTUATION = set(";:,.!?)")
 MAXIMUM_JUNK_CAPITALS = 3
@@ -193,5 +193,10 @@ def join_rows_into_paragraph(row_texts: List[str]) -> str:
 
 
 def build_block_text(block: TextBlock, icons_by_row: List[List[IconMatch]]) -> str:
-    row_texts = [build_row_text(row, row_icons) for row, row_icons in zip(block.rows, icons_by_row)]
-    return join_rows_into_paragraph(row_texts)
+    """The block's text, with a blank line between paragraphs."""
+    paragraphs: List[List[str]] = [[]]
+    for row_index, (row, row_icons) in enumerate(zip(block.rows, icons_by_row)):
+        if row_index > 0 and not is_row_in_same_paragraph(block.rows[row_index - 1].bottom, row):
+            paragraphs.append([])
+        paragraphs[-1].append(build_row_text(row, row_icons))
+    return PARAGRAPH_BREAK.join(join_rows_into_paragraph(row_texts) for row_texts in paragraphs)

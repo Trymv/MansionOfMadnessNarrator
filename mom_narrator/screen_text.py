@@ -10,7 +10,7 @@ import numpy as np
 from .icon_detector import IconTemplate, find_icons_in_row
 from .ocr_engine import OcrEngine
 from .row_text import build_block_text
-from .text_corrections import fix_misread_numbers
+from .text_corrections import fix_misread_numbers, fix_misread_punctuation
 from .text_layout import TextBlock, find_dialog_layout
 
 
@@ -38,4 +38,4 @@ class ScreenTextReader:
 
     def _read_block_with_icons(self, grayscale_image: np.ndarray, block: TextBlock) -> str:
         icons_by_row = [find_icons_in_row(grayscale_image, row, self._icon_templates) for row in block.rows]
-        return fix_misread_numbers(build_block_text(block, icons_by_row))
+        return fix_misread_punctuation(fix_misread_numbers(build_block_text(block, icons_by_row)))

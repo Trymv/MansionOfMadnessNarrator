@@ -198,3 +198,13 @@ def test_quote_without_a_known_speaker_uses_the_narrator_voice():
     assert segments[0].speaker == Speaker.QUOTE_UNKNOWN
     assert resolve_voice(segments[0], ReadingMode.AUTO) == Voice.MALE
     assert resolve_voice(segments[0], ReadingMode.AUTO, narrator_voice=Voice.FEMALE) == Voice.FEMALE
+
+
+def test_paragraph_after_the_fail_part_is_read_after_either_outcome():
+    text = ("You focus on the creature (Lore; 1). If you pass, it suffers damage. If you fail, the words leave "
+            "your mind.\n\nThen flip the Spell you attacked with.")
+    segments = plan(text, should_stop_on_checks=True)
+    assert [(segment.text, segment.check_part) for segment in segments][-2:] == [
+        ("If you fail, the words leave your mind.", CheckPart.FAIL),
+        ("Then flip the Spell you attacked with.", CheckPart.AFTER_CHECK),
+    ]

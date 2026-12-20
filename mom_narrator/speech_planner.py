@@ -7,6 +7,8 @@ from enum import Enum
 from typing import Iterable, List, Optional
 
 from .screen_text import ScreenText
+from .text_corrections import SKILL_NAMES
+from .text_layout import PARAGRAPH_BREAK
 
 
 class Voice(Enum):
@@ -34,6 +36,8 @@ class CheckPart(Enum):
     NONE = "none"
     PASS = "pass"
     FAIL = "fail"
+    # A paragraph after the fail part ("Then flip the Spell you attacked with."): read after either outcome.
+    AFTER_CHECK = "after_check"
 
 
 @dataclass
@@ -45,6 +49,8 @@ class SpeechSegment:
     check_part: CheckPart = CheckPart.NONE
     # Set for the clause after a comma: the silence before it is cut down to about this long.
     shorten_gap_to_seconds: Optional[float] = None
+    # The first sentence after a blank line in the dialog text.
+    starts_paragraph: bool = False
 
 
 @dataclass
@@ -53,7 +59,7 @@ class SpeechOptions:
     ignored_button_labels: List[str] = field(default_factory=list)
     button_pause_seconds: float = 0.5
     sentence_pause_seconds: float = 0.0
-    # 0 leaves commas to the voice; above 0, each comma gets a pause of about this much silence.
+    # 0 leaves commas to the voice; above 0, a comma before a short ending gets a pause of about this much silence.
     comma_pause_seconds: float = 0.0
     should_stop_on_checks: bool = False
 
@@ -64,11 +70,9 @@ class _TextPart:
     is_quote: bool
 
 
-OPENING_QUOTES = {'"', "“"}
-CLOSING_QUOTES = {'"', "”"}
+OPENING_QUOTES = {'"', "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“"}
+CLOSING_QUOTES = {'"', "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}
 ABBREVIATIONS = {"mr", "mrs", "ms", "dr", "st", "prof", "jr", "sr", "mt", "no", "vs"}
-# Skill names that the icon detector puts in the text, as in "(Observation)" or "(Will; 2)".
-SKILL_NAMES = "Strength|Agility|Observation|Lore|Influence|Will"
 # A sentence ends after . ! or ?, and after a semicolon, which gets the same pause as a full stop. The
 # semicolon in a skill test such as "(Will; 2)" is not an end. A sentence also ends before a capitalised
 # "If you pass/fail" (OCR sometimes loses the end of the sentence before it, and the pass/fail check must
@@ -118,7 +122,7 @@ def split_into_quote_parts(text: str) -> List[_TextPart]:
     for part in parts:
         if part.is_quote:
             # OCR sometimes reads an opening quote as "' (quote plus apostrophe).
-            part.text = part.text.lstrip("'‘ ")
+            part.text = part.text.lstrip("'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¹Ã…â€œ ")
     return [part for part in parts if part.text]
 
 
@@ -218,9 +222,21 @@ def plan_main_text_segments(main_text: str, options: SpeechOptions) -> List[Spee
     segments: List[SpeechSegment] = []
     for part_index, part in enumerate(parts):
         speaker = _speaker_for_part(parts, part_index)
-        for sentence in split_into_sentences(part.text):
-            if not _is_skipped_sentence(sentence, options):
-                segments.extend(_segments_for_sentence(sentence, speaker, not segments, options))
+        for paragraph_index, paragraph in enumerate(part.text.split(PARAGRAPH_BREAK)):
+            paragraph_segments = _plan_paragraph_segments(paragraph, speaker, not segments, options)
+            if paragraph_segments and paragraph_index > 0:
+                paragraph_segments[0].starts_paragraph = True
+            segments.extend(paragraph_segments)
+    return segments
+
+
+def _plan_paragraph_segments(paragraph: str, speaker: Speaker, is_start_of_text: bool,
+                             options: SpeechOptions) -> List[SpeechSegment]:
+    segments: List[SpeechSegment] = []
+    for sentence in split_into_sentences(paragraph):
+        if not _is_skipped_sentence(sentence, options):
+            is_first = is_start_of_text and not segments
+            segments.extend(_segments_for_sentence(sentence, speaker, is_first, options))
     return segments
 
 
@@ -244,8 +260,11 @@ def mark_check_parts(segments: List[SpeechSegment]) -> None:
     current_part = CheckPart.NONE
     for segment, start in zip(segments, starts):
         is_fail_before_pass = start == CheckPart.FAIL and current_part == CheckPart.NONE
+        is_paragraph_after_fail = start is None and current_part == CheckPart.FAIL and segment.starts_paragraph
         if start is not None and not is_fail_before_pass:
             current_part = start
+        elif is_paragraph_after_fail:
+            current_part = CheckPart.AFTER_CHECK
         segment.check_part = current_part
 
 
@@ -268,7 +287,7 @@ def plan_button_segments(button_labels: List[str], ignored_button_labels: Iterab
     ignored_labels = {normalize_button_label(label) for label in ignored_button_labels}
     segments = []
     for label in button_labels:
-        spoken_label = label.strip().strip('"“”').strip()
+        spoken_label = label.strip().strip('"ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â').strip()
         if normalize_button_label(label) not in ignored_labels and _has_words(spoken_label):
             segments.append(SpeechSegment(spoken_label, Speaker.CHOICE, pause_seconds))
     return segments

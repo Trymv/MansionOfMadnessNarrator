@@ -46,11 +46,6 @@ def _first_index_of_part(segments: List[SpeechSegment], part: CheckPart, start_i
                 len(segments))
 
 
-def _first_index_after_part(segments: List[SpeechSegment], part: CheckPart, start_index: int) -> int:
-    return next((index for index in range(start_index, len(segments)) if segments[index].check_part != part),
-                len(segments))
-
-
 def _gap_trim(segment_after_gap: Optional[SpeechSegment], share: float) -> EdgeTrim:
     """How much of one side of the gap before segment_after_gap to trim; share says which side's part."""
     if segment_after_gap is None:
@@ -105,15 +100,16 @@ class ReaderController:
                 self._start_check_part(CheckPart.FAIL)
 
     def _start_check_part(self, part: CheckPart) -> None:
-        """Pass part: its sentences only. Fail part: its sentences and everything after them, such as choices."""
+        """Reads the chosen part, then what comes after the whole check, such as "Then flip the Spell ..."."""
         start_index = _first_index_of_part(self._segments, part)
         if start_index >= len(self._segments):
             self._clear_segments()
             self._set_state(ReaderState.IDLE, f"no {part.value} part found")
             return
-        is_pass = part == CheckPart.PASS
-        self._end_index = _first_index_after_part(self._segments, part, start_index) if is_pass else len(self._segments)
-        self._segment_index = start_index
+        other_part = CheckPart.FAIL if part == CheckPart.PASS else CheckPart.PASS
+        self._segments = [segment for segment in self._segments if segment.check_part != other_part]
+        self._end_index = len(self._segments)
+        self._segment_index = _first_index_of_part(self._segments, part)
         self._check_part_being_read = part
         self._start_playback(self._mode)
 

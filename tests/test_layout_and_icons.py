@@ -1,7 +1,7 @@
 """Layouts copied from OCR results of real game screenshots (2000x1125)."""
 from mom_narrator.icon_detector import IconMatch
 from mom_narrator.ocr_engine import TextLine
-from mom_narrator.row_text import build_row_text, insert_icon_name_into_text
+from mom_narrator.row_text import build_block_text, build_row_text, insert_icon_name_into_text
 from mom_narrator.text_layout import TextRow, find_dialog_layout
 
 IMAGE_HEIGHT = 1125
@@ -73,3 +73,18 @@ def test_icon_between_parentheses_keeps_closing_punctuation():
 def test_silent_icon_removes_its_junk_letter():
     text = "swings open into a lavish entryway. Place the Entry Hall N and"
     assert insert_icon_name_into_text(text, 57, "") == "swings open into a lavish entryway. Place the Entry Hall and"
+
+
+def test_paragraph_after_a_blank_line_belongs_to_the_text_but_buttons_do_not():
+    """Coordinates from a spell attack: "Then flip ..." is a second paragraph, "Continue" a button."""
+    lines = [
+        TextLine("as their power is unleashed; the monster suffers damage equal", 800, 145, 1709, 192),
+        TextLine("to the Spell's damage. If you fail, your speech begins to trail off", 792, 180, 1719, 230),
+        TextLine("and the words leave your mind.", 1017, 223, 1484, 262),
+        TextLine("Then flip the Spell you attacked with.", 978, 295, 1530, 341),
+        TextLine("Continue", 1181, 433, 1330, 480),
+    ]
+    layout = find_dialog_layout(lines, IMAGE_HEIGHT)
+    assert [row.plain_text for row in layout.main_block.rows][-1] == "Then flip the Spell you attacked with."
+    assert build_block_text(layout.main_block, [[]] * 4).endswith("your mind.\n\nThen flip the Spell you attacked with.")
+    assert [block.rows[0].plain_text for block in layout.button_blocks] == ["Continue"]

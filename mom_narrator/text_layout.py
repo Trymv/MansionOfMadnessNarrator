@@ -17,10 +17,15 @@ MAXIMUM_ROW_GAP_IN_LINE_HEIGHTS = 4.0
 MAXIMUM_FRAGMENT_GAP_IN_LINE_HEIGHTS = 2.0
 # Lines in one paragraph sit almost on top of each other; buttons are separated by more.
 MAXIMUM_PARAGRAPH_LINE_GAP_IN_LINE_HEIGHTS = 0.6
+# A paragraph after a blank line ("Then flip the Spell you attacked with.") starts about 0.7 line heights
+# below the text; the closest buttons in the game's dialogs are 1.1 or more line heights away.
+MAXIMUM_PARAGRAPH_BREAK_IN_LINE_HEIGHTS = 0.95
 # Buttons belong to a dialog only when they are close below it.
 MAXIMUM_BUTTON_DISTANCE_IN_LINE_HEIGHTS = 8.0
 
 WORD_PATTERN = re.compile(r"[A-Za-z]{2,}")
+# Paragraphs in a block's text are separated by a blank line, as on screen.
+PARAGRAPH_BREAK = "\n\n"
 
 
 @dataclass
@@ -149,11 +154,13 @@ def group_lines_into_rows(lines: List[TextLine]) -> List[TextRow]:
     return sorted(rows, key=lambda row: row.top)
 
 
+def is_row_in_same_paragraph(row_above_bottom: float, row: TextRow) -> bool:
+    return row.top - row_above_bottom < row.height * MAXIMUM_PARAGRAPH_LINE_GAP_IN_LINE_HEIGHTS
+
+
 def _does_row_continue_block(block: TextBlock, row: TextRow) -> bool:
-    vertical_gap = row.top - block.bottom
     overlaps_horizontally = row.left < block.right and row.right > block.left
-    is_close_vertically = vertical_gap < row.height * MAXIMUM_PARAGRAPH_LINE_GAP_IN_LINE_HEIGHTS
-    return overlaps_horizontally and is_close_vertically
+    return overlaps_horizontally and is_row_in_same_paragraph(block.bottom, row)
 
 
 def group_rows_into_blocks(rows: List[TextRow]) -> List[TextBlock]:
@@ -176,6 +183,25 @@ def _is_button_of_main_block(candidate: TextBlock, main_block: TextBlock) -> boo
     return is_single_row and is_below_and_close and is_horizontally_under_main
 
 
+def _is_next_paragraph(candidate: TextBlock, main_block: TextBlock) -> bool:
+    """A block just above or below the main text, separated by no more than a blank line."""
+    gap = max(candidate.top - main_block.bottom, main_block.top - candidate.bottom)
+    overlaps_horizontally = candidate.left < main_block.right and candidate.right > main_block.left
+    is_close = gap < main_block.average_row_height * MAXIMUM_PARAGRAPH_BREAK_IN_LINE_HEIGHTS
+    return overlaps_horizontally and is_close
+
+
+def merge_paragraphs_into_main_block(blocks: List[TextBlock], main_block: TextBlock) -> List[TextBlock]:
+    """Adds the main text's other paragraphs to it; returns the blocks that are left."""
+    remaining_blocks = [block for block in blocks if block is not main_block]
+    paragraph = next((block for block in remaining_blocks if _is_next_paragraph(block, main_block)), None)
+    while paragraph is not None:
+        main_block.rows = sorted(main_block.rows + paragraph.rows, key=lambda row: row.top)
+        remaining_blocks.remove(paragraph)
+        paragraph = next((block for block in remaining_blocks if _is_next_paragraph(block, main_block)), None)
+    return remaining_blocks
+
+
 def find_dialog_layout(lines: List[TextLine], image_height: int) -> DialogLayout:
     readable_lines = [line for line in lines if is_readable_line(line, image_height)]
     rows = group_lines_into_rows(readable_lines)
@@ -184,10 +210,8 @@ def find_dialog_layout(lines: List[TextLine], image_height: int) -> DialogLayout
     if not blocks:
         return DialogLayout(main_block=None, button_blocks=[])
     main_block = max(blocks, key=lambda block: block.letter_count)
-    button_blocks = [
-        block for block in blocks
-        if block is not main_block and _is_button_of_main_block(block, main_block)
-    ]
+    blocks = merge_paragraphs_into_main_block(blocks, main_block)
+    button_blocks = [block for block in blocks if _is_button_of_main_block(block, main_block)]
     # Buttons side by side have slightly different tops, so sort by row band first, then left to right.
     button_blocks.sort(key=lambda block: (int(block.top // main_block.average_row_height), block.left))
     return DialogLayout(main_block=main_block, button_blocks=button_blocks)
