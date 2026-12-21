@@ -12,10 +12,12 @@ from tkinter import messagebox, ttk
 from dataclasses import dataclass
 from typing import Callable, Optional
 
+from .game_saves import GameSaveLibrary, get_game_save_directory, get_save_library_directory
 from .hotkeys import describe_hotkey
 from .key_dialog import KeyDialog
 from .paths import APP_ICON_ICO, APP_ICON_PNG
 from .piper_voices import piper_voices_for
+from .saves_tab import GameSavesTab
 from .scrollable_frame import ScrollableFrame
 from .settings import (
     FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, MAXIMUM_AUTO_READ_CHECK_SECONDS, MINIMUM_AUTO_READ_CHECK_SECONDS,
@@ -148,8 +150,16 @@ class NarratorWindow:
         # The status stays at the top; everything below it scrolls when the window is too small.
         ttk.Label(self.root, textvariable=self._status_text, font=("TkDefaultFont", 12, "bold"),
                   padding=(12, 12, 12, 0)).pack(anchor=tk.W)
-        self._scroll_area = ScrollableFrame(self.root)
-        self._scroll_area.pack(fill=tk.BOTH, expand=True)
+        self._tabs = ttk.Notebook(self.root)
+        self._tabs.pack(fill=tk.BOTH, expand=True, padx=6, pady=(6, 6))
+        self._scroll_area = ScrollableFrame(self._tabs)
+        self._tabs.add(self._scroll_area, text="Narrator")
+        self._saves_tab = GameSavesTab(self._tabs, GameSaveLibrary(get_save_library_directory(),
+                                                                   get_game_save_directory()), open_folder)
+        self._tabs.add(self._saves_tab, text="Game saves")
+        # The saves are read when the tab is shown, and again when the window comes back to the front after playing.
+        self._tabs.bind("<<NotebookTabChanged>>", lambda _event: self._refresh_saves_if_shown())
+        self.root.bind("<FocusIn>", lambda event: self._refresh_saves_if_shown() if event.widget is self.root else None)
         main_frame = ttk.Frame(self._scroll_area.content, padding=(12, 0, 12, 12))
         main_frame.pack(fill=tk.BOTH, expand=True)
         # The keys and settings sit in their own frame so a reset can rebuild them with the new values.
@@ -157,6 +167,10 @@ class NarratorWindow:
         self._settings_frame.pack(fill=tk.X)
         self._build_settings_widgets()
         self._build_log(main_frame)
+
+    def _refresh_saves_if_shown(self) -> None:
+        if self._tabs.select() == str(self._saves_tab):
+            self._saves_tab.refresh()
 
     def _fit_window_to_screen(self) -> None:
         self._scroll_area.fit_to_content(self.root.winfo_screenheight() - SCREEN_HEIGHT_RESERVED_PIXELS)

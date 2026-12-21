@@ -73,6 +73,24 @@ Tick **Auto read** in the window (off by default) to have new text read without 
 - The text is only recognised again when the screen changes, or every 3 seconds, so auto read uses little CPU
   while the screen is still.
 
+## Game saves
+
+The game keeps only one saved game. The **Game saves** tab lets you keep several and pick the one the game uses:
+
+- The list shows each save's name, scenario and the day it was last saved (like 2026-Dec-21), newest first.
+  The save the game uses has a check mark.
+- **Close the game first.** Then click a save in the list: the game's current progress is put back into the save it
+  belongs to, and the save you clicked goes into the game. Start the game and choose Continue.
+- **New save** gives the game an empty save, so a new scenario you start in the game goes into it.
+- **Rename** (or double-click a save) gives it another name. **Delete** moves a save to the Recycle Bin; the save the
+  game uses cannot be deleted.
+- The first time, the game's current save becomes the first entry, and a spare copy is kept in
+  `original-game-save`. The saves live in `%LOCALAPPDATA%\mom-narrator\saves` (Linux: `~/.local/share/mom-narrator/saves`),
+  which updating the app does not touch. **Open saves folder** opens it.
+- The game's own save is the `SavedGame` folder in
+  `%USERPROFILE%\AppData\LocalLow\Fantasy Flight Games\Mansions of Madness Second Edition` (on Linux, the same
+  folder inside the game's Proton prefix). Steam Cloud does not sync it, so a switch stays as it is.
+
 ## What gets read
 
 - The main dialog text.
@@ -246,6 +264,8 @@ which writes `assets/app_icon.png` and `assets/app_icon.ico`.
 | `tts_engines.py`, `audio_stream.py`, `audio_player.py` | Speech synthesis and playback, streamed as it arrives. |
 | `piper_voices.py` | The Piper voices offered, and downloading them the first time. |
 | `number_words.py` | Years and number ranges written as they are said. |
+| `game_saves.py` | The saved-game library: keeps several saves and puts the chosen one in the game's folder. |
+| `saves_tab.py` | The Game saves tab. |
 | `silence_trimmer.py` | Shortens the silence between sentences. |
 | `gui.py`, `single_instance.py` | The window; only one copy of the app runs at a time. |
 
