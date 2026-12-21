@@ -1,7 +1,8 @@
 from mom_narrator.screen_text import ScreenText
 from mom_narrator.text_corrections import fix_misread_punctuation
 from mom_narrator.settings import (
-    DEFAULT_IGNORED_BUTTON_LABELS, Settings, describe_voice, reset_to_defaults, settings_from_dictionary,
+    DEFAULT_IGNORED_BUTTON_LABELS, HotkeySettings, Settings, assign_hotkey, describe_voice,
+    reset_hotkeys_to_defaults, reset_to_defaults, settings_from_dictionary,
 )
 from mom_narrator.speech_planner import (
     CheckPart, ReadingMode, Speaker, SpeechOptions, Voice, plan_speech, resolve_voice, split_into_sentences,
@@ -115,8 +116,8 @@ def test_old_settings_get_voices_that_still_exist():
     kept = settings_from_dictionary({"settings_version": 3, "edge_female_voice": "en-US-AvaNeural",
                                      "comma_pause_seconds": 0.15})
     assert kept.edge_female_voice == "en-US-AvaNeural"
-    assert kept.comma_pause_seconds == 0.0
-    assert settings_from_dictionary({"settings_version": 4, "comma_pause_seconds": 0.3}).comma_pause_seconds == 0.3
+    # The removed comma pause setting in an old settings file is ignored.
+    assert not hasattr(kept, "comma_pause_seconds")
 
 
 CHECK_TEXT = (
@@ -212,11 +213,28 @@ def test_paragraph_after_the_fail_part_is_read_after_either_outcome():
         ("Then flip the Spell you attacked with.", CheckPart.AFTER_CHECK),
     ]
 
-def test_reset_to_defaults_changes_the_same_settings_object():
-    settings = settings_from_dictionary({"settings_version": 4, "read_placement": True, "comma_pause_seconds": 0.3,
+def test_reset_to_defaults_changes_the_same_settings_object_but_keeps_the_keys():
+    settings = settings_from_dictionary({"settings_version": 4, "read_placement": True,
                                          "edge_male_voice": "en-US-GuyNeural", "hotkeys": {"read_male": "n"}})
     reset_to_defaults(settings)
+    assert settings.hotkeys.read_male == "n"
+    settings.hotkeys = HotkeySettings()
     assert settings == Settings()
+
+
+def test_restoring_default_keys_leaves_other_settings():
+    settings = settings_from_dictionary({"volume_percent": 40, "hotkeys": {"read_male": "n", "stop": "x"}})
+    reset_hotkeys_to_defaults(settings)
+    assert (settings.hotkeys, settings.volume_percent) == (HotkeySettings(), 40)
+
+
+def test_a_new_key_already_in_use_swaps_with_the_old_key():
+    hotkeys = HotkeySettings()
+    assert assign_hotkey(hotkeys, "stop", "p") == "pause"
+    assert (hotkeys.stop, hotkeys.pause) == ("p", "c")
+    assert assign_hotkey(hotkeys, "stop", "x") is None
+    assert hotkeys.stop == "x"
+    assert assign_hotkey(hotkeys, "stop", "x") is None
 
 
 def test_skill_test_after_a_doubled_parenthesis_still_gets_its_pause():

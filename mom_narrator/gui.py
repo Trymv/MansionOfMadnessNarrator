@@ -13,13 +13,28 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from .hotkeys import describe_hotkey
-from .settings import FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, Settings, describe_voice, reset_to_defaults
+from .key_dialog import KeyDialog
+from .settings import (
+    FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, HotkeySettings, Settings, assign_hotkey, describe_voice,
+    reset_hotkeys_to_defaults, reset_to_defaults,
+)
 from .speech_planner import Voice
 
 WINDOW_TITLE = "MoM Narrator"
 QUEUE_POLL_MILLISECONDS = 100
 MAXIMUM_LOG_LINES = 200
 SLIDER_LABEL_WIDTH = 14
+KEY_BUTTON_WIDTH = 8
+# In the order shown in the Keys list.
+KEY_ACTION_DESCRIPTIONS = {
+    "read_female": "Read with a woman's voice",
+    "read_male": "Read with a man's voice",
+    "read_auto": "Read with the voice chosen below (quotes by the speaker's gender); pass part at a check",
+    "read_fail": "Fail part at a pass/fail check",
+    "read_both_check_parts": "Both parts at a check (one player passes, another fails)",
+    "pause": "Pause / resume",
+    "stop": "Stop",
+}
 ENGINE_CHOICES = (("Natural voices (online)", "edge"), ("System voices (offline)", "system"))
 PREVIEW_SENTENCE = (
     "The door creaks open, and a cold draft carries the smell of old candles into the hall. "
@@ -69,6 +84,9 @@ class NarratorWindow:
         self._on_settings_changed = on_settings_changed
         self._message_queue: "queue.Queue[tuple]" = queue.Queue()
         self.on_preview_voice: Optional[Callable[[Voice, str], None]] = None
+        # Called after a key changes, so the new key works at once.
+        self.on_hotkeys_changed: Callable[[], None] = lambda: None
+        self.is_choosing_key = False
         self.root = tk.Tk()
         # Tkinter prints errors in button and slider handlers to the console, which pythonw does not have.
         self.root.report_callback_exception = lambda *error: LOGGER.error("Error in the window", exc_info=error)
@@ -105,7 +123,7 @@ class NarratorWindow:
         self._build_log(main_frame)
 
     def _build_settings_widgets(self) -> None:
-        self._build_hotkey_legend(self._settings_frame)
+        self._build_hotkey_list(self._settings_frame)
         self._build_options(self._settings_frame)
 
     def _save_and_rebuild_settings_widgets(self) -> None:
@@ -117,38 +135,68 @@ class NarratorWindow:
 
     def _confirm_and_reset_settings(self) -> None:
         is_confirmed = messagebox.askyesno(
-            "Reset all settings",
-            "Are you sure you want to reset all settings to their defaults?\n\n"
-            "This also resets the voices, the keys and the game window title. It cannot be undone.",
+            "Reset settings",
+            "Are you sure you want to reset the settings to their defaults?\n\n"
+            "This resets the voices, volume, speed, auto read and the game window title. "
+            "The keys stay as they are. It cannot be undone.",
             icon=messagebox.WARNING, default=messagebox.NO, parent=self.root,
         )
         if is_confirmed:
-            self._reset_settings()
+            reset_to_defaults(self._settings)
+            self._save_and_rebuild_settings_widgets()
+            self.show_status("Settings reset to defaults (keys kept)")
 
-    def _reset_settings(self) -> None:
-        old_hotkeys = self._settings.hotkeys
-        reset_to_defaults(self._settings)
-        self._save_and_rebuild_settings_widgets()
-        self.show_status("Settings reset to defaults")
-        if self._settings.hotkeys != old_hotkeys:
-            messagebox.showinfo("Reset all settings", "Restart MoM Narrator to use the default keys.",
-                                parent=self.root)
-
-    def _build_hotkey_legend(self, parent: ttk.Frame) -> None:
-        keys = {name: describe_hotkey(value) for name, value in vars(self._settings.hotkeys).items()}
-        legend = (
-            f"{keys['read_female']}  read with a woman's voice\n"
-            f"{keys['read_male']}  read with a man's voice\n"
-            f"{keys['read_auto']}  read with the voice chosen below, quotes by the speaker's gender\n"
-            f"{keys['pause']}  pause / resume ({keys['read_female']}, {keys['read_male']} or {keys['read_auto']} "
-            f"also resume, in their voice)\n"
-            f"{keys['stop']}  stop\n"
-            f"At a pass/fail check: {keys['read_auto']} reads the pass part, {keys['read_fail']} the fail part,\n"
-            f"{keys['read_both_check_parts']} both (when one player passes and another fails)"
+    def _confirm_and_restore_default_keys(self) -> None:
+        if self._settings.hotkeys == HotkeySettings():
+            self.show_status("The keys are already the defaults")
+            return
+        is_confirmed = messagebox.askyesno(
+            "Restore default keys", "Put all keys back to their defaults (G, B, R, F, Shift+R, P, C)?",
+            default=messagebox.NO, parent=self.root,
         )
-        frame = ttk.LabelFrame(parent, text="Keys", padding=8)
+        if is_confirmed:
+            reset_hotkeys_to_defaults(self._settings)
+            self._apply_changed_hotkeys()
+            self.show_status("Keys back to their defaults")
+
+    def _apply_changed_hotkeys(self) -> None:
+        self.on_hotkeys_changed()
+        self._save_and_rebuild_settings_widgets()
+
+    def _choose_new_key(self, action_name: str) -> None:
+        def apply_key(new_hotkey: str) -> None:
+            swapped_action_name = assign_hotkey(self._settings.hotkeys, action_name, new_hotkey)
+            self._apply_changed_hotkeys()
+            status = f"{KEY_ACTION_DESCRIPTIONS[action_name]}: {describe_hotkey(new_hotkey)}"
+            if swapped_action_name is not None:
+                swapped_key = describe_hotkey(getattr(self._settings.hotkeys, swapped_action_name))
+                status += f" ({KEY_ACTION_DESCRIPTIONS[swapped_action_name]} is now {swapped_key})"
+            self.show_status(status)
+
+        def stop_choosing() -> None:
+            self.is_choosing_key = False
+
+        self.is_choosing_key = True
+        KeyDialog(self.root, action_name, KEY_ACTION_DESCRIPTIONS, self._settings.hotkeys,
+                  on_chosen=apply_key, on_closed=stop_choosing)
+
+    def _build_hotkey_list(self, parent: ttk.Frame) -> None:
+        frame = ttk.LabelFrame(parent, text="Keys (click a key to change it)", padding=8)
         frame.pack(fill=tk.X, pady=(10, 0))
-        ttk.Label(frame, text=legend, justify=tk.LEFT).pack(anchor=tk.W)
+        for row_index, (action_name, description) in enumerate(KEY_ACTION_DESCRIPTIONS.items()):
+            key = describe_hotkey(getattr(self._settings.hotkeys, action_name))
+            ttk.Button(frame, text=key, width=KEY_BUTTON_WIDTH,
+                       command=lambda name=action_name: self._choose_new_key(name)).grid(
+                row=row_index, column=0, sticky=tk.W, pady=1)
+            ttk.Label(frame, text=description).grid(row=row_index, column=1, sticky=tk.W, padx=(8, 0))
+        keys = self._settings.hotkeys
+        ttk.Label(frame, foreground="gray", text=(
+            f"While paused, {describe_hotkey(keys.read_female)}, {describe_hotkey(keys.read_male)} or "
+            f"{describe_hotkey(keys.read_auto)} also resume, in their voice."
+        )).grid(row=len(KEY_ACTION_DESCRIPTIONS), column=0, columnspan=2, sticky=tk.W, pady=(4, 0))
+        ttk.Button(frame, text="Restore default keys", command=self._confirm_and_restore_default_keys).grid(
+            row=len(KEY_ACTION_DESCRIPTIONS) + 1, column=0, columnspan=2, sticky=tk.E, pady=(6, 0))
+        frame.columnconfigure(1, weight=1)
 
     def _add_checkbox(self, parent: ttk.Frame, label: str, setting_name: str) -> None:
         variable = tk.BooleanVar(value=getattr(self._settings, setting_name))
@@ -169,7 +217,7 @@ class NarratorWindow:
 
         row = ttk.Frame(parent)
         row.pack(anchor=tk.W, pady=(4, 0))
-        ttk.Label(row, text=f"{self._settings.hotkeys.read_auto.upper()} key reads with:").pack(side=tk.LEFT)
+        ttk.Label(row, text=f"{describe_hotkey(self._settings.hotkeys.read_auto)} key reads with:").pack(side=tk.LEFT)
         for label, voice in (("Man's voice", Voice.MALE), ("Woman's voice", Voice.FEMALE)):
             ttk.Radiobutton(row, text=label, value=voice.value, variable=voice_variable,
                             command=apply_voice).pack(side=tk.LEFT, padx=(8, 0))
@@ -251,7 +299,9 @@ class NarratorWindow:
                                               minimum=0, maximum=100, step=5, value_format="{:d}%"))
         self._add_checkbox(frame, "Read placement", "read_placement")
         self._add_checkbox(frame, "Stop on pass/fail checks", "stop_on_pass_fail_checks")
-        self._add_checkbox(frame, "Auto read: read new text by itself (in the R key's voice)", "auto_read_new_text")
+        auto_key = describe_hotkey(self._settings.hotkeys.read_auto)
+        self._add_checkbox(frame, f"Auto read: read new text by itself (in the {auto_key} key's voice)",
+                           "auto_read_new_text")
         self._build_auto_voice_choice(frame)
         self._add_checkbox(frame, f"Only react to keys while \"{self._settings.game_window_title}\" is focused",
                            "only_when_game_focused")
@@ -259,17 +309,13 @@ class NarratorWindow:
                                               minimum=-1.0, maximum=2.0, step=0.1, value_format="{:+.1f} s"))
         ttk.Label(frame, text="0 is the voice's natural pause; below 0 shortens it.",
                   foreground="gray").pack(anchor=tk.W)
-        self._add_slider(frame, SliderSetting("Comma pause", "comma_pause_seconds",
-                                              minimum=0.0, maximum=0.8, step=0.05, value_format="{:.2f} s"))
-        ttk.Label(frame, text="Pause at a comma before a short ending (\"to the ground, dead.\"). 0 is off.",
-                  foreground="gray").pack(anchor=tk.W)
         self._add_slider(frame, SliderSetting("Speed", "speech_rate_percent",
                                               minimum=-50, maximum=50, step=5, value_format="{:+d}%"))
         button_row = ttk.Frame(frame)
         button_row.pack(fill=tk.X, pady=(8, 0))
-        ttk.Button(button_row, text="Open settings folder (keys and more)",
+        ttk.Button(button_row, text="Open settings folder",
                    command=lambda: open_folder(self._settings_directory)).pack(side=tk.LEFT)
-        ttk.Button(button_row, text="Reset all settings...",
+        ttk.Button(button_row, text="Reset settings...",
                    command=self._confirm_and_reset_settings).pack(side=tk.RIGHT)
         self._build_voice_options(parent)
 

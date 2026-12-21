@@ -6,7 +6,7 @@ import logging
 import sys
 import threading
 from pathlib import Path
-from typing import List, Optional
+from typing import Callable, Dict, List, Optional
 
 import numpy as np
 
@@ -19,7 +19,7 @@ from .paths import ICON_DIRECTORY
 from .reader_controller import ReaderController
 from .screen_capture import capture_screen
 from .screen_text import ScreenText, ScreenTextReader
-from .settings import Settings, get_settings_directory, load_settings, save_settings
+from .settings import HotkeySettings, Settings, get_settings_directory, load_settings, save_settings
 from .single_instance import acquire_single_instance_lock
 from .speech_planner import ReadingMode, SpeechOptions, SpeechSegment, Voice, plan_speech
 from .tts_engines import TextToSpeech
@@ -121,13 +121,15 @@ class ScreenReadingPipeline:
             ignored_button_labels=self._settings.ignored_button_labels,
             button_pause_seconds=self._settings.button_pause_seconds,
             sentence_pause_seconds=self._settings.sentence_pause_seconds,
-            comma_pause_seconds=self._settings.comma_pause_seconds,
             should_stop_on_checks=self._settings.stop_on_pass_fail_checks,
         ))
 
 
 def build_key_filter(settings: Settings, window: NarratorWindow):
     def should_handle_keys() -> bool:
+        # While a new key is being chosen in the window, pressing it must not also read.
+        if window.is_choosing_key:
+            return False
         if not settings.only_when_game_focused:
             return True
         active_window = get_active_window()
@@ -171,6 +173,18 @@ def main() -> None:
         raise SystemExit(1)
 
 
+def build_hotkey_actions(hotkeys: HotkeySettings, controller: ReaderController) -> Dict[str, Callable[[], None]]:
+    return {
+        hotkeys.read_female: lambda: controller.request_reading(ReadingMode.FEMALE),
+        hotkeys.read_male: lambda: controller.request_reading(ReadingMode.MALE),
+        hotkeys.read_auto: lambda: controller.request_reading(ReadingMode.AUTO),
+        hotkeys.pause: controller.toggle_pause,
+        hotkeys.stop: controller.stop,
+        hotkeys.read_fail: controller.read_fail_part,
+        hotkeys.read_both_check_parts: controller.read_both_check_parts,
+    }
+
+
 def run_app(settings_directory: Path) -> None:
     enable_dpi_awareness()
     settings = load_settings(settings_directory)
@@ -186,19 +200,9 @@ def run_app(settings_directory: Path) -> None:
         get_volume=lambda: settings.volume_percent / 100,
     )
     window.on_preview_voice = controller.preview_voice
-    hotkeys = settings.hotkeys
-    hotkey_listener = HotkeyListener(
-        {
-            hotkeys.read_female: lambda: controller.request_reading(ReadingMode.FEMALE),
-            hotkeys.read_male: lambda: controller.request_reading(ReadingMode.MALE),
-            hotkeys.read_auto: lambda: controller.request_reading(ReadingMode.AUTO),
-            hotkeys.pause: controller.toggle_pause,
-            hotkeys.stop: controller.stop,
-            hotkeys.read_fail: controller.read_fail_part,
-            hotkeys.read_both_check_parts: controller.read_both_check_parts,
-        },
-        build_key_filter(settings, window),
-    )
+    hotkey_listener = HotkeyListener(build_hotkey_actions(settings.hotkeys, controller),
+                                     build_key_filter(settings, window))
+    window.on_hotkeys_changed = lambda: hotkey_listener.set_actions(build_hotkey_actions(settings.hotkeys, controller))
     hotkey_listener.start()
     auto_reader = AutoReader(
         is_enabled=lambda: settings.auto_read_new_text, is_reader_busy=lambda: controller.is_busy,

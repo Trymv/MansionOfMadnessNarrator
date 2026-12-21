@@ -7,7 +7,7 @@ import os
 import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 LOGGER = logging.getLogger(__name__)
 
@@ -45,7 +45,6 @@ class HotkeySettings:
 CURRENT_SETTINGS_VERSION = 5
 # Settings saved before these versions get the change listed in _upgrade_old_settings.
 VOICE_DEFAULTS_CHANGED_IN_VERSION = 3
-COMMA_PAUSE_DEFAULT_CHANGED_IN_VERSION = 4
 STOP_KEY_CHANGED_IN_VERSION = 5
 OLD_STOP_KEY = "s"
 DEFAULT_FEMALE_VOICE = "en-US-MichelleNeural"
@@ -113,8 +112,6 @@ class Settings:
     speech_rate_percent: int = 0
     volume_percent: int = 100
     sentence_pause_seconds: float = 0.0
-    # Silence at each comma, shorter than the pause after a full stop. 0 leaves commas to the voice.
-    comma_pause_seconds: float = 0.0
     button_pause_seconds: float = 0.5
     monitor_index: int = 1
     ignored_button_labels: List[str] = field(default_factory=lambda: list(DEFAULT_IGNORED_BUTTON_LABELS))
@@ -130,9 +127,6 @@ def _upgrade_old_settings(settings: Settings) -> None:
     if settings.settings_version < VOICE_DEFAULTS_CHANGED_IN_VERSION:
         settings.edge_female_voice = REPLACED_DEFAULT_VOICES.get(settings.edge_female_voice, settings.edge_female_voice)
         settings.edge_male_voice = REPLACED_DEFAULT_VOICES.get(settings.edge_male_voice, settings.edge_male_voice)
-    if settings.settings_version < COMMA_PAUSE_DEFAULT_CHANGED_IN_VERSION:
-        # The comma pause now only applies before a short ending, so earlier trial values start over at 0.
-        settings.comma_pause_seconds = 0.0
     if settings.settings_version < STOP_KEY_CHANGED_IN_VERSION and settings.hotkeys.stop == OLD_STOP_KEY:
         settings.hotkeys.stop = HotkeySettings.stop
     settings.settings_version = CURRENT_SETTINGS_VERSION
@@ -150,10 +144,35 @@ def settings_from_dictionary(values: Dict[str, Any]) -> Settings:
 
 
 def reset_to_defaults(settings: Settings) -> None:
-    """Changes the settings object in place, because the rest of the app holds and reads this same object."""
+    """Resets every setting except the keys, which have their own reset.
+
+    Changes the settings object in place, because the rest of the app holds and reads this same object.
+    """
     default_settings = Settings()
     for settings_field in fields(Settings):
-        setattr(settings, settings_field.name, getattr(default_settings, settings_field.name))
+        if settings_field.name != "hotkeys":
+            setattr(settings, settings_field.name, getattr(default_settings, settings_field.name))
+
+
+def reset_hotkeys_to_defaults(settings: Settings) -> None:
+    settings.hotkeys = HotkeySettings()
+
+
+def find_action_using_key(hotkeys: HotkeySettings, hotkey: str) -> Optional[str]:
+    return next((name for name, value in vars(hotkeys).items() if value == hotkey), None)
+
+
+def assign_hotkey(hotkeys: HotkeySettings, action_name: str, new_hotkey: str) -> Optional[str]:
+    """Gives the action its new key. An action that already had that key gets the old key instead, so no
+    key is ever used twice; returns that action's name, or None."""
+    old_hotkey = getattr(hotkeys, action_name)
+    swapped_action_name = find_action_using_key(hotkeys, new_hotkey)
+    if swapped_action_name == action_name:
+        return None
+    if swapped_action_name is not None:
+        setattr(hotkeys, swapped_action_name, old_hotkey)
+    setattr(hotkeys, action_name, new_hotkey)
+    return swapped_action_name
 
 
 def load_settings(settings_directory: Path = None) -> Settings:

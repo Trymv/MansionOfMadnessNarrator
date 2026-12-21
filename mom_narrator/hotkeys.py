@@ -1,6 +1,6 @@
 """Global hotkeys through pynput, so keys work while the game has focus.
 
-Keys are plain letters ("r") or a letter with Shift ("shift+r"). A letter pressed with Shift only triggers
+Keys are plain letters or digits ("r", "1") or a letter with Shift ("shift+r"). A letter pressed with Shift only triggers
 its "shift+" key, never the plain one. Presses while Ctrl, Alt or the Windows/Command key is held are ignored,
 and so are key-repeat presses from holding a key down.
 """
@@ -45,6 +45,19 @@ def normalize_hotkey(hotkey: str) -> str:
     return hotkey.replace(" ", "").lower()
 
 
+def hotkey_from_key_press(key_name: str, is_shift_held: bool) -> Optional[str]:
+    """The hotkey for a key pressed in the window ("r", "shift+r" or "1"), or None for keys that cannot be one.
+
+    key_name is the pressed key's character, such as Tkinter's keysym: "r", "R" or "1".
+    """
+    if len(key_name) != 1 or not key_name.isascii() or not key_name.isalnum():
+        return None
+    if key_name.isdigit():
+        # Shift turns a digit into a symbol, which differs between keyboard layouts.
+        return None if is_shift_held else key_name
+    return SHIFT_PREFIX + key_name.lower() if is_shift_held else key_name.lower()
+
+
 def describe_hotkey(hotkey: str) -> str:
     """How a key is shown in the window: "R", or "Shift+R"."""
     normalized_hotkey = normalize_hotkey(hotkey)
@@ -60,6 +73,10 @@ class HotkeyListener:
         self._should_handle_keys = should_handle_keys
         self._pressed_keys: Set[str] = set()
         self._listener = keyboard.Listener(on_press=self._on_press, on_release=self._on_release)
+
+    def set_actions(self, actions_by_key: Dict[str, Callable[[], None]]) -> None:
+        """Changes the keys while listening; replacing the whole dictionary is safe across threads."""
+        self._actions_by_key = {normalize_hotkey(key): action for key, action in actions_by_key.items()}
 
     def start(self) -> None:
         self._listener.start()

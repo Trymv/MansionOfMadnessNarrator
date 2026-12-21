@@ -32,6 +32,11 @@ Either way, a paragraph after the whole check, such as "Then flip the Spell you 
 afterwards too. **C** stops. The outcome is read in the voice you started reading with.
 Untick **Stop on pass/fail checks** in the window to read everything straight through.
 
+To change a key, click it in the **Keys** list in the window, press the new key and click **OK** (or
+**Cancel** to keep the old one). A key can be a letter, a digit, or Shift and a letter. If the new key is
+already used for something else, the two swap. The change works at once. **Restore default keys** puts
+all keys back.
+
 By default keys only work while the game window (or the MoM Narrator window) has focus, so typing
 in other programs does not trigger anything. You can turn this off in the window.
 
@@ -137,13 +142,13 @@ installed, a female voice with a lowered pitch is used for the man's voice.
 
 ## Settings
 
-The window has the common settings. **Reset all settings...** puts every setting back to its default after
-asking you to confirm (if your keys were changed, restart the app to use the default keys).
+The window has the common settings. **Reset settings...** puts every setting except the keys back to its
+default after asking you to confirm; the keys have their own **Restore default keys** button.
 **Open settings folder** opens `settings.json` for the rest (close the app before editing it):
 
 | Setting | Meaning |
 | --- | --- |
-| `hotkeys` | The seven keys: a letter (`"r"`) or a letter with Shift (`"shift+r"`). A letter pressed with Shift only triggers its Shift key. |
+| `hotkeys` | The seven keys (also in the window): a letter or digit (`"r"`, `"1"`) or a letter with Shift (`"shift+r"`). A letter pressed with Shift only triggers its Shift key. |
 | `auto_read_new_text` | Read new text by itself, without a key press (also in the window). Off by default. |
 | `stop_on_pass_fail_checks` | Wait at pass/fail checks (also in the window). |
 | `auto_narrator_voice` | `"male"` or `"female"`: the **R** key's voice (also in the window). |
@@ -155,7 +160,6 @@ asking you to confirm (if your keys were changed, restart the app to use the def
 | `system_female_voice`, `system_male_voice` | Part of an offline voice's name, such as `Zira` or `George`. Empty picks one automatically. |
 | `game_window_title` | Part of the game's window title, used to find the game window. |
 | `monitor_index` | Which monitor to read when the game window is not found (1 is the main monitor). |
-| `comma_pause_seconds` | Silence at a comma before a short ending of one or two words (also in the window). 0 (default) is off. |
 | `button_pause_seconds` | Pause before each conversation choice. |
 | `ignored_button_labels` | Button labels that are never read. |
 
@@ -194,6 +198,7 @@ python -m pytest tests
 | --- | --- |
 | `mom_narrator/app.py` | Wires everything together. |
 | `hotkeys.py` | Global keys (pynput). |
+| `key_dialog.py` | The popup that asks for a new key when a key is clicked in the window. |
 | `auto_reader.py` | Auto read: watches the screen and reads new, settled text. |
 | `reader_controller.py` | Read, pause, resume and stop state machine. |
 | `screen_capture.py`, `active_window.py` | Screenshot of the game window. |

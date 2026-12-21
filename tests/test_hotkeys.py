@@ -1,7 +1,7 @@
 """Key presses are fed straight to the listener's handlers; the listener thread is never started."""
 from pynput import keyboard
 
-from mom_narrator.hotkeys import HotkeyListener, describe_hotkey
+from mom_narrator.hotkeys import HotkeyListener, describe_hotkey, hotkey_from_key_press
 
 
 def make_listener(pressed):
@@ -48,3 +48,22 @@ def test_holding_shift_r_down_triggers_once_and_ctrl_blocks_it():
 
 def test_keys_are_shown_readably():
     assert (describe_hotkey("shift+r"), describe_hotkey("Shift + R"), describe_hotkey("g")) == ("Shift+R", "Shift+R", "G")
+
+
+def test_keys_pressed_in_the_change_key_window():
+    assert hotkey_from_key_press("r", is_shift_held=False) == "r"
+    assert hotkey_from_key_press("R", is_shift_held=False) == "r"  # Caps Lock on
+    assert hotkey_from_key_press("R", is_shift_held=True) == "shift+r"
+    assert hotkey_from_key_press("7", is_shift_held=False) == "7"
+    assert hotkey_from_key_press("7", is_shift_held=True) is None
+    for key_name in ("Shift_L", "space", "Return", "F5", "exclam", "\u00e6"):
+        assert hotkey_from_key_press(key_name, is_shift_held=False) is None
+
+
+def test_keys_can_change_while_listening():
+    pressed = []
+    listener = make_listener(pressed)
+    listener.set_actions({"x": lambda: pressed.append("x")})
+    tap(listener, keyboard.KeyCode.from_char("r"))
+    tap(listener, keyboard.KeyCode.from_char("x"))
+    assert pressed == ["x"]
