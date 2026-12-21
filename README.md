@@ -62,7 +62,7 @@ Tick **Auto read** in the window (off by default) to have new text read without 
 - Game menus are skipped: the main menu and its screens, Options and Graphics Settings, the Current
   Objective menu, the Message Log, confirmations such as "Save progress and quit game?" or "Set Fire?",
   and "What type of weapon will you attack with?", Select Scenario, Select Investigators, the starting items,
-  "End the Investigator Phase?", and the loading screen quote before a scenario (recognised by its **Loading...**
+  "End the Investigator Phase?", "Resolve an Evade check?", and the loading screen quote before a scenario (recognised by its **Loading...**
   or **Begin Scenario** button, or by the author line under the quote), and puzzles (their "Moves:" counters and
   "Puzzle completed").
   The keys still read all of them.

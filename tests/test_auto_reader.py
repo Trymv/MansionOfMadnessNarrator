@@ -218,3 +218,8 @@ def test_puzzle_screens_are_skipped_but_a_monster_that_moves_is_read():
     monster_text = "The Hunting Horror moves 3 spaces toward the investigator. Then it attacks that investigator."
     lines = ["The Hunting Horror", "moves 3 spaces toward the investigator.", "Then it attacks that investigator."]
     assert not is_game_menu(ScreenText(monster_text, ["The monster attacks."], lines))
+
+
+def test_the_evade_check_question_is_skipped():
+    lines = ["Resolve an Evade check?", "Confirm", "Warlock", "Cancel", "Attack", "Evade"]
+    assert is_game_menu(ScreenText("Resolve an Evade check?", ["Confirm", "Cancel"], lines))

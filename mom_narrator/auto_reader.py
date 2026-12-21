@@ -56,7 +56,7 @@ MAXIMUM_QUOTE_AUTHOR_LINE_WORDS = 8
 MENU_TEXT_STARTS = (
     "what type of weapon will you attack with", "save progress and quit game", "are you sure you want",
     "resume saved game", "mansions of madness", "end the investigator phase", "return to scenario selection",
-    "investigators begin the scenario with the following",
+    "investigators begin the scenario with the following", "resolve an evade check",
 )
 
 
