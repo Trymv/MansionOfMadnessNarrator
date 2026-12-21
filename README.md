@@ -15,9 +15,13 @@ It takes a screenshot, finds the dialog text with offline OCR, and speaks it wit
 | **B** | Read with a man's voice. Pressing it again while reading does nothing. |
 | **R** | Read with a man's voice (or a woman's: choose it in the window). Quoted speech uses a woman's voice when the text says a woman or girl is speaking, and a man's when it says a man is; otherwise the chosen voice. |
 | **P** | Pause. Press **P** again to resume with the same voice, or **G**, **B** or **R** to resume with that voice instead. A sentence that was cut off starts again from its beginning. |
-| **S** | Stop. The next read takes a new screenshot and starts from the beginning. |
+| **C** | Cancel (stop). The next read takes a new screenshot and starts from the beginning. (Not S: the game uses S to move around.) |
 | **F** | At a pass/fail check: read only the "If you fail..." part (see below). |
 | **Shift+R** | At a pass/fail check: read the pass part, then the fail part, for when one player passes and another fails. |
+
+### Select Scenario
+
+On the Select Scenario screen, **R** reads the scenario's name and its description.
 
 ### Pass/fail checks
 
@@ -25,7 +29,7 @@ When the text has a test with two outcomes ("If you pass, ... If you fail, ...")
 "If you pass" and waits for you to roll. Then press **R** to hear the pass part, **F** to hear the fail part,
 or **Shift+R** to hear both.
 Either way, a paragraph after the whole check, such as "Then flip the Spell you attacked with.", is read
-afterwards too. **S** stops. The outcome is read in the voice you started reading with.
+afterwards too. **C** stops. The outcome is read in the voice you started reading with.
 Untick **Stop on pass/fail checks** in the window to read everything straight through.
 
 By default keys only work while the game window (or the MoM Narrator window) has focus, so typing
@@ -44,8 +48,11 @@ Tick **Auto read** in the window (off by default) to have new text read without 
 - Fewer than 4 words, such as a monster's name, does not count as a dialog.
 - Game menus are skipped: the main menu and its screens, Options and Graphics Settings, the Current
   Objective menu, the Message Log, confirmations such as "Save progress and quit game?" or "Set Fire?",
-  and "What type of weapon will you attack with?". The keys still read all of them.
-- New text waits while something is being read or paused; press **S** to stop and let it read the new text. A new
+  and "What type of weapon will you attack with?", Select Scenario, Select Investigators, the starting items, and
+  "End the Investigator Phase?". The keys still read all of them.
+- A scenario's introduction or ending page (a page of text beside a picture) is skipped too, because the game
+  narrates it itself.
+- New text waits while something is being read or paused; press **C** to stop and let it read the new text. A new
   dialog does replace a pass/fail check that was left waiting.
 - The text is only recognised again when the screen changes, or every 3 seconds, so auto read uses little CPU
   while the screen is still.

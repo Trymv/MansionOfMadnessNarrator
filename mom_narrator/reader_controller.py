@@ -26,6 +26,8 @@ LOGGER = logging.getLogger(__name__)
 
 # About a third of a second of online (48 kbit/s MP3) audio: enough to play without stutter.
 MINIMUM_BYTES_BEFORE_PLAYING = 2000
+# Longer than the online voice's own time limit, so the offline voice it falls back to has time to answer.
+AUDIO_WAIT_TIMEOUT_SECONDS = 30
 # Most of the silence between two online-voice sentences is at the end of the first one.
 TRAILING_SHARE_OF_PAUSE_TRIM = 0.75
 # Clauses after commas can be short, so several upcoming ones are prepared while one plays.
@@ -268,11 +270,12 @@ class ReaderController:
         """Returns True when the segment was spoken (or skipped after an error), False when interrupted."""
         if segment.pause_before_seconds > 0 and stop_event.wait(segment.pause_before_seconds):
             return False
-        is_playable = audio.wait_until_playable(MINIMUM_BYTES_BEFORE_PLAYING, stop_event)
+        is_playable = audio.wait_until_playable(MINIMUM_BYTES_BEFORE_PLAYING, stop_event, AUDIO_WAIT_TIMEOUT_SECONDS)
         if stop_event.is_set():
             return False
         if not is_playable:
-            LOGGER.warning("Skipped a sentence without audio: %s", segment.text)
+            LOGGER.warning("Skipped a sentence without audio (none came within %d s): %s",
+                           AUDIO_WAIT_TIMEOUT_SECONDS, segment.text)
             return True
         # A shortened gap is trimmed on both sides: the end of one sentence and the start of the next.
         return play_audio(

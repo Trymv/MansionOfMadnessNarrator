@@ -43,6 +43,9 @@ ESPEAK_VOICES = {Voice.FEMALE: "en-gb+f3", Voice.MALE: "en-gb+m3"}
 DEFAULT_WORDS_PER_MINUTE = 175
 # After the online engine fails, use the offline one for this long before trying online again.
 ONLINE_RETRY_DELAY_SECONDS = 60
+# edge-tts itself waits up to 60 s for data and retries, so a stalled connection could mean minutes of
+# silence. A sentence normally arrives in 1-5 s; after this long the offline voice reads it instead.
+ONLINE_SENTENCE_TIMEOUT_SECONDS = 20
 EXTERNAL_COMMAND_TIMEOUT_SECONDS = 30
 
 
@@ -94,7 +97,9 @@ class EdgeTextToSpeech:
         if self._event_loop is None:
             self._event_loop = asyncio.SelectorEventLoop()
         audio.file_format = MP3_FORMAT
-        self._event_loop.run_until_complete(self._stream_into(text, voice, audio))
+        self._event_loop.run_until_complete(
+            asyncio.wait_for(self._stream_into(text, voice, audio), ONLINE_SENTENCE_TIMEOUT_SECONDS)
+        )
 
     async def _stream_into(self, text: str, voice: Voice, audio: GrowingAudio) -> None:
         import edge_tts

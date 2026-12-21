@@ -141,3 +141,11 @@ def test_a_menu_over_a_read_dialog_does_not_make_it_read_again():
     auto_reader.check_screen()
     auto_reader.check_screen()
     assert screen.read_texts == [[DIALOG]]
+
+
+def test_scenario_setup_screens_and_story_pages_are_skipped():
+    assert is_game_menu(ScreenText("After a rash of disappearances, your investigation brings you.", ["1 of 24"],
+                                   ["Select Scenario", "Cycle of Eternity", "DIFFICULTY"]))
+    assert is_game_menu(ScreenText("Return to Scenario Selection", [], ["Select Investigators", "Agatha Crane"]))
+    assert is_game_menu(ScreenText("End the Investigator Phase?", ["Cancel", "Confirm"]))
+    assert is_game_menu(ScreenText("You slump into your office chair after another long day.", is_story_page=True))

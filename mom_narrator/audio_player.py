@@ -1,6 +1,7 @@
 """Plays encoded audio (MP3 or WAV), even while it is still arriving, and can be stopped at any moment."""
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from typing import Callable
@@ -18,6 +19,21 @@ OUTPUT_SAMPLE_RATE = 24000
 OUTPUT_CHANNEL_COUNT = 1
 OUTPUT_SAMPLE_FORMAT = miniaudio.SampleFormat.SIGNED16
 FULL_VOLUME = 1.0
+# When no audio has been played for this long (the sound device or the arriving audio stalled), the
+# sentence is given up, so reading never hangs.
+STALLED_PLAYBACK_SECONDS = 8
+LOGGER = logging.getLogger(__name__)
+
+
+class _PlaybackProgress:
+    def __init__(self) -> None:
+        self.last_progress_time = time.monotonic()
+
+    def mark(self) -> None:
+        self.last_progress_time = time.monotonic()
+
+    def is_stalled(self) -> bool:
+        return time.monotonic() - self.last_progress_time > STALLED_PLAYBACK_SECONDS
 
 
 class _GrowingAudioSource(miniaudio.StreamableSource):
@@ -39,7 +55,7 @@ def scale_to_volume(samples: np.ndarray, volume: float) -> np.ndarray:
 
 
 def _forward_until_finished(decoded_stream, finished_event: threading.Event, stop_event: threading.Event,
-                            get_volume: Callable[[], float]):
+                            get_volume: Callable[[], float], progress: _PlaybackProgress):
     """A miniaudio stream generator that passes on decoded samples at the current volume and marks when they
     run out. The volume is read for every buffer, so moving the slider changes a sentence that is playing."""
     required_frame_count = yield b""
@@ -48,6 +64,7 @@ def _forward_until_finished(decoded_stream, finished_event: threading.Event, sto
         samples = _next_decoded_samples(decoded_stream, required_frame_count)
         has_samples = len(samples) > 0
         if has_samples:
+            progress.mark()
             required_frame_count = yield scale_to_volume(samples, get_volume())
     finished_event.set()
 
@@ -91,17 +108,22 @@ def _create_decoded_stream(audio: GrowingAudio, stop_event: threading.Event):
 def play_audio(audio: GrowingAudio, stop_event: threading.Event,
                leading: EdgeTrim = NO_TRIM, trailing: EdgeTrim = NO_TRIM,
                get_volume: Callable[[], float] = lambda: FULL_VOLUME) -> bool:
-    """Blocks until the audio has played or stop_event is set. Returns True when it played to the end.
+    """Blocks until the audio has played, stop_event is set or playback stalls. Returns True when it played to
+    the end or was given up after a stall, False when stopped.
 
     leading and trailing shorten the silence at the start and end of the audio.
     """
+    # Set on a stop or a stall. It also ends a wait for more audio inside the sound device's thread, which
+    # must return before the device can close.
+    playback_stop_event = threading.Event()
     finished_event = threading.Event()
-    decoded_stream = _create_decoded_stream(audio, stop_event)
+    decoded_stream = _create_decoded_stream(audio, playback_stop_event)
     trimmer = SilenceTrimmer(OUTPUT_SAMPLE_RATE, leading, trailing)
     if trimmer.is_trimming:
-        decoded_stream = _trim_silence(decoded_stream, trimmer, stop_event)
+        decoded_stream = _trim_silence(decoded_stream, trimmer, playback_stop_event)
         next(decoded_stream)
-    stream = _forward_until_finished(decoded_stream, finished_event, stop_event, get_volume)
+    progress = _PlaybackProgress()
+    stream = _forward_until_finished(decoded_stream, finished_event, playback_stop_event, get_volume, progress)
     next(stream)
     with miniaudio.PlaybackDevice(
         output_format=OUTPUT_SAMPLE_FORMAT,
@@ -110,9 +132,18 @@ def play_audio(audio: GrowingAudio, stop_event: threading.Event,
         buffersize_msec=PLAYBACK_BUFFER_MILLISECONDS,
     ) as device:
         device.start(stream)
-        while not finished_event.is_set() and not stop_event.is_set():
-            time.sleep(POLL_INTERVAL_SECONDS)
-        if not stop_event.is_set():
+        _wait_for_playback(finished_event, stop_event, progress)
+        is_stalled = progress.is_stalled() and not finished_event.is_set()
+        if is_stalled:
+            LOGGER.warning("Playback stalled for %d s; going on with the next sentence", STALLED_PLAYBACK_SECONDS)
+        elif not stop_event.is_set():
             # The device still holds the last buffer of sound when the stream runs out.
             stop_event.wait(PLAYBACK_BUFFER_MILLISECONDS / 1000)
+        playback_stop_event.set()
     return not stop_event.is_set()
+
+
+def _wait_for_playback(finished_event: threading.Event, stop_event: threading.Event,
+                       progress: _PlaybackProgress) -> None:
+    while not finished_event.is_set() and not stop_event.is_set() and not progress.is_stalled():
+        time.sleep(POLL_INTERVAL_SECONDS)

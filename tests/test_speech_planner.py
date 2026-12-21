@@ -249,3 +249,9 @@ def test_strength_bonus_gets_its_pause():
     assert [segment.text for segment in segments] == [
         "You swing wildly with your fists, knees, and forehead", "(Strength plus 1).", "The monster suffers damage.",
     ]
+
+
+def test_old_stop_key_s_moves_to_c_but_a_chosen_key_stays():
+    assert settings_from_dictionary({"settings_version": 4, "hotkeys": {"stop": "s"}}).hotkeys.stop == "c"
+    assert settings_from_dictionary({"settings_version": 4, "hotkeys": {"stop": "x"}}).hotkeys.stop == "x"
+    assert Settings().hotkeys.stop == "c"

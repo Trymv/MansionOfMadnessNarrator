@@ -39,12 +39,14 @@ WORD_PATTERN = re.compile(r"[a-z0-9]+")
 MENU_MARKER_LINES = {
     "message log", "current objective", "resume scenario", "save and quit", "end game",
     "set fire", "investigator eliminated", "options", "graphics settings", "new game", "my collection",
-    "collection", "quit",
+    "collection", "quit", "select scenario", "select investigators", "return to main menu",
+    "gain starting items", "difficulty", "duration",
 }
 # The start of a dialog text that is a menu question rather than story.
 MENU_TEXT_STARTS = (
     "what type of weapon will you attack with", "save progress and quit game", "are you sure you want",
-    "resume saved game", "mansions of madness",
+    "resume saved game", "mansions of madness", "end the investigator phase", "return to scenario selection",
+    "investigators begin the scenario with the following",
 )
 
 
@@ -61,7 +63,8 @@ def is_same_text(first_text: str, second_text: str) -> bool:
 def is_game_menu(screen_text: ScreenText) -> bool:
     normalized_lines = {normalize_text(line) for line in screen_text.all_lines + screen_text.button_labels}
     has_menu_marker_line = not normalized_lines.isdisjoint(MENU_MARKER_LINES)
-    return has_menu_marker_line or normalize_text(screen_text.main_text).startswith(MENU_TEXT_STARTS)
+    is_menu_text = normalize_text(screen_text.main_text).startswith(MENU_TEXT_STARTS)
+    return has_menu_marker_line or is_menu_text or screen_text.is_story_page
 
 
 class NewTextDetector:

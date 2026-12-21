@@ -33,7 +33,8 @@ class HotkeySettings:
     read_female: str = "g"
     read_male: str = "b"
     pause: str = "p"
-    stop: str = "s"
+    # C for cancel: S moves around in the game.
+    stop: str = "c"
     # Also chooses the pass part of a pass/fail check.
     read_auto: str = "r"
     read_fail: str = "f"
@@ -41,10 +42,12 @@ class HotkeySettings:
     read_both_check_parts: str = "shift+r"
 
 
-CURRENT_SETTINGS_VERSION = 4
+CURRENT_SETTINGS_VERSION = 5
 # Settings saved before these versions get the change listed in _upgrade_old_settings.
 VOICE_DEFAULTS_CHANGED_IN_VERSION = 3
 COMMA_PAUSE_DEFAULT_CHANGED_IN_VERSION = 4
+STOP_KEY_CHANGED_IN_VERSION = 5
+OLD_STOP_KEY = "s"
 DEFAULT_FEMALE_VOICE = "en-US-MichelleNeural"
 DEFAULT_MALE_VOICE = "en-US-BrianNeural"
 # Defaults of older versions. Settings saved with them move to the current defaults; Sonia and Ryan
@@ -130,6 +133,8 @@ def _upgrade_old_settings(settings: Settings) -> None:
     if settings.settings_version < COMMA_PAUSE_DEFAULT_CHANGED_IN_VERSION:
         # The comma pause now only applies before a short ending, so earlier trial values start over at 0.
         settings.comma_pause_seconds = 0.0
+    if settings.settings_version < STOP_KEY_CHANGED_IN_VERSION and settings.hotkeys.stop == OLD_STOP_KEY:
+        settings.hotkeys.stop = HotkeySettings.stop
     settings.settings_version = CURRENT_SETTINGS_VERSION
 
 
