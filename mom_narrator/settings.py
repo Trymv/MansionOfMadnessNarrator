@@ -19,6 +19,16 @@ DEFAULT_IGNORED_BUTTON_LABELS = [
     "trade", "interact", "use", "end phase", "accept", "decline",
 ]
 
+# How often auto read looks at the screen. Below about 0.3 s it gains little, because reading the text
+# takes 0.3-0.8 s by itself, and it uses more processor time while the screen is changing.
+DEFAULT_AUTO_READ_CHECK_SECONDS = 0.4
+MINIMUM_AUTO_READ_CHECK_SECONDS = 0.1
+MAXIMUM_AUTO_READ_CHECK_SECONDS = 1.0
+
+
+def clamp_auto_read_check_seconds(seconds: float) -> float:
+    return min(max(seconds, MINIMUM_AUTO_READ_CHECK_SECONDS), MAXIMUM_AUTO_READ_CHECK_SECONDS)
+
 
 def get_settings_directory() -> Path:
     if sys.platform == "win32":
@@ -97,6 +107,7 @@ class Settings:
     stop_on_pass_fail_checks: bool = True
     # Reads new dialog text by itself, in the R key's voice, without a key press.
     auto_read_new_text: bool = False
+    auto_read_check_seconds: float = DEFAULT_AUTO_READ_CHECK_SECONDS
     # The R key's voice ("male" or "female") for narration; quotes still follow the speaker's gender.
     auto_narrator_voice: str = "male"
     only_when_game_focused: bool = True

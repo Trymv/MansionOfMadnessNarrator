@@ -1,4 +1,5 @@
 """The hotkey state machine, with fake screen reading, speech and audio playback."""
+import threading
 import time
 
 import pytest
@@ -232,3 +233,45 @@ def test_auto_read_text_replaces_an_unanswered_check_but_not_a_reading(player):
     wait_until(lambda: controller.state == ReaderState.IDLE)
     assert player.finished[-2:] == ["new one:male", "new two:male"]
     assert "ignored:male" not in player.started
+
+
+def make_recording_synthesize(synthesized_texts, release_event=None):
+    """Records each text when its synthesis starts; waits for release_event first if one is given."""
+    def synthesize(text, voice, audio):
+        synthesized_texts.append(text)
+        if release_event is not None:
+            release_event.wait(5)
+        audio.append(f"{text}:{voice.value}".encode())
+        audio.finish()
+
+    return synthesize
+
+
+def narrator_segments(*texts):
+    return [SpeechSegment(text, Speaker.NARRATOR) for text in texts]
+
+
+def test_audio_prepared_for_auto_read_is_used_when_the_text_is_read(player):
+    synthesized_texts = []
+    controller = ReaderController(lambda: [], make_recording_synthesize(synthesized_texts), lambda status: None)
+    controller.prepare_audio(narrator_segments("one", "two"))
+    wait_until(lambda: synthesized_texts == ["one", "two"])
+    controller.read_new_text(narrator_segments("one", "two", "three"))
+    wait_until(lambda: controller.state == ReaderState.IDLE and len(player.finished) == 3)
+    assert synthesized_texts == ["one", "two", "three"]
+    assert player.finished == ["one:male", "two:male", "three:male"]
+
+
+def test_audio_prepared_for_text_that_changed_does_not_hold_up_the_new_text(player):
+    synthesized_texts = []
+    release_event = threading.Event()
+    controller = ReaderController(lambda: [], make_recording_synthesize(synthesized_texts, release_event),
+                                  lambda status: None)
+    controller.prepare_audio(narrator_segments("half drawn one", "half drawn two"))
+    wait_until(lambda: synthesized_texts == ["half drawn one"])
+    controller.prepare_audio(narrator_segments("finished text"))
+    release_event.set()
+    controller.read_new_text(narrator_segments("finished text"))
+    wait_until(lambda: controller.state == ReaderState.IDLE and len(player.finished) == 1)
+    assert synthesized_texts == ["half drawn one", "finished text"]
+    assert player.finished == ["finished text:male"]

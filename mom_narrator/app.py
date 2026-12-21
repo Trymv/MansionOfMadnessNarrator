@@ -224,6 +224,7 @@ def run_app(settings_directory: Path) -> None:
         is_enabled=lambda: settings.auto_read_new_text, is_reader_busy=lambda: controller.is_busy,
         capture_game_image=pipeline.capture_game_image, recognize_screen_text=pipeline.recognize_screen_text,
         plan_segments=pipeline.plan_segments, read_new_text=controller.read_new_text, detector=new_text_detector,
+        prepare_new_text=controller.prepare_audio, get_check_seconds=lambda: settings.auto_read_check_seconds,
     )
     auto_reader.start()
     window.show_status("Ready")

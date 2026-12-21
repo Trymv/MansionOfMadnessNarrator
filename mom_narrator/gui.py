@@ -17,8 +17,8 @@ from .key_dialog import KeyDialog
 from .paths import APP_ICON_ICO, APP_ICON_PNG
 from .scrollable_frame import ScrollableFrame
 from .settings import (
-    FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, HotkeySettings, Settings, assign_hotkey, describe_voice,
-    reset_hotkeys_to_defaults, reset_to_defaults,
+    FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, MAXIMUM_AUTO_READ_CHECK_SECONDS, MINIMUM_AUTO_READ_CHECK_SECONDS,
+    HotkeySettings, Settings, assign_hotkey, describe_voice, reset_hotkeys_to_defaults, reset_to_defaults,
 )
 from .speech_planner import Voice
 
@@ -329,6 +329,12 @@ class NarratorWindow:
         auto_key = describe_hotkey(self._settings.hotkeys.read_auto)
         self._add_checkbox(frame, f"Auto read: read new text by itself (in the {auto_key} key's voice)",
                            "auto_read_new_text")
+        self._add_slider(frame, SliderSetting(
+            "  check every", "auto_read_check_seconds",
+            minimum=MINIMUM_AUTO_READ_CHECK_SECONDS, maximum=MAXIMUM_AUTO_READ_CHECK_SECONDS, step=0.1,
+            value_format="{:.1f} s"))
+        ttk.Label(frame, text="Lower finds new text sooner but uses more processor time.",
+                  foreground="gray").pack(anchor=tk.W)
         self._build_auto_voice_choice(frame)
         self._add_checkbox(frame, f"Only react to keys while \"{self._settings.game_window_title}\" is focused",
                            "only_when_game_focused")

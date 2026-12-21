@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from typing import Callable
+from typing import Callable, Optional, Tuple
 
 import miniaudio
 import numpy as np
@@ -92,17 +92,22 @@ def _trim_silence(decoded_stream, trimmer: SilenceTrimmer, stop_event: threading
         frame_count = yield samples_to_play
 
 
-def _create_decoded_stream(audio: GrowingAudio, stop_event: threading.Event):
+def _create_decoded_stream(audio: GrowingAudio,
+                           stop_event: threading.Event) -> Tuple[object, Optional[_GrowingAudioSource]]:
+    """Returns the decoded stream and the source it reads from, if any. The caller must hold on to the source
+    until playback ends: miniaudio's stream_any holds it only through a reference cycle, which the garbage
+    collector can free in the middle of a sentence and crash Python."""
     if audio.is_complete:
         return miniaudio.stream_memory(
             audio.snapshot(), output_format=OUTPUT_SAMPLE_FORMAT,
             nchannels=OUTPUT_CHANNEL_COUNT, sample_rate=OUTPUT_SAMPLE_RATE,
-        )
+        ), None
     source_format = miniaudio.FileFormat.MP3 if audio.file_format == MP3_FORMAT else miniaudio.FileFormat.WAV
+    growing_source = _GrowingAudioSource(audio, stop_event)
     return miniaudio.stream_any(
-        _GrowingAudioSource(audio, stop_event), source_format=source_format, output_format=OUTPUT_SAMPLE_FORMAT,
+        growing_source, source_format=source_format, output_format=OUTPUT_SAMPLE_FORMAT,
         nchannels=OUTPUT_CHANNEL_COUNT, sample_rate=OUTPUT_SAMPLE_RATE,
-    )
+    ), growing_source
 
 
 def play_audio(audio: GrowingAudio, stop_event: threading.Event,
@@ -117,7 +122,7 @@ def play_audio(audio: GrowingAudio, stop_event: threading.Event,
     # must return before the device can close.
     playback_stop_event = threading.Event()
     finished_event = threading.Event()
-    decoded_stream = _create_decoded_stream(audio, playback_stop_event)
+    decoded_stream, growing_source = _create_decoded_stream(audio, playback_stop_event)
     trimmer = SilenceTrimmer(OUTPUT_SAMPLE_RATE, leading, trailing)
     if trimmer.is_trimming:
         decoded_stream = _trim_silence(decoded_stream, trimmer, playback_stop_event)
@@ -140,6 +145,8 @@ def play_audio(audio: GrowingAudio, stop_event: threading.Event,
             # The device still holds the last buffer of sound when the stream runs out.
             stop_event.wait(PLAYBACK_BUFFER_MILLISECONDS / 1000)
         playback_stop_event.set()
+    # The device has closed, so nothing reads from the source any more.
+    del growing_source
     return not stop_event.is_set()
 
 

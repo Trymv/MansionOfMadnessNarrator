@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import logging
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from enum import Enum
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from .audio_player import play_audio
 from .audio_stream import GrowingAudio
@@ -32,6 +32,9 @@ AUDIO_WAIT_TIMEOUT_SECONDS = 30
 TRAILING_SHARE_OF_PAUSE_TRIM = 0.75
 # Clauses after commas can be short, so several upcoming ones are prepared while one plays.
 PREFETCH_SEGMENT_COUNT = 3
+
+
+AudioKey = Tuple[str, Voice]
 
 
 class ReaderState(Enum):
@@ -83,7 +86,10 @@ class ReaderController:
         self._stop_event = threading.Event()
         self._capture_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="capture")
         self._speech_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="speech")
-        self._audio_cache: Dict[Tuple[str, Voice], GrowingAudio] = {}
+        self._audio_cache: Dict[AudioKey, GrowingAudio] = {}
+        self._synthesis_futures: Dict[AudioKey, Future] = {}
+        # Audio started by prepare_audio for text that auto read has seen once but not yet read.
+        self._prepared_keys: Set[AudioKey] = set()
 
     @property
     def state(self) -> ReaderState:
@@ -103,6 +109,20 @@ class ReaderController:
             self._stop_event.set()
             self._load_segments(segments)
             self._start_playback(ReadingMode.AUTO)
+
+    def prepare_audio(self, segments: List[SpeechSegment]) -> None:
+        """Auto read saw new text that may still be appearing: starts making its first sentences now, so
+        reading starts at once if the text turns out to be finished. Audio prepared for an earlier text
+        that was never read is dropped, so it does not hold up the voice."""
+        with self._lock:
+            if self.is_busy:
+                return
+            segments_to_prepare = segments[:PREFETCH_SEGMENT_COUNT]
+            new_keys = {self._audio_key(segment, ReadingMode.AUTO) for segment in segments_to_prepare}
+            self._drop_audio(self._prepared_keys - new_keys)
+            for segment in segments_to_prepare:
+                self._request_audio(segment, ReadingMode.AUTO)
+            self._prepared_keys = new_keys
 
     def request_reading(self, mode: ReadingMode) -> None:
         with self._lock:
@@ -170,8 +190,11 @@ class ReaderController:
         self._check_part_being_read = CheckPart.NONE
 
     def _load_segments(self, segments: List[SpeechSegment]) -> None:
-        """Reading stops at the first pass/fail check, if there is one."""
-        self._audio_cache.clear()
+        """Reading stops at the first pass/fail check, if there is one. Audio already made or being made for
+        these sentences, such as audio auto read prepared, is kept."""
+        new_texts = {segment.text for segment in segments}
+        self._drop_audio([key for key in self._audio_cache if key[0] not in new_texts])
+        self._prepared_keys = set()
         self._segments = segments
         self._segment_index = 0
         self._check_part_being_read = CheckPart.NONE
@@ -230,15 +253,26 @@ class ReaderController:
     def _resolve_voice(self, segment: SpeechSegment, mode: ReadingMode) -> Voice:
         return resolve_voice(segment, mode, self._get_auto_narrator_voice())
 
+    def _audio_key(self, segment: SpeechSegment, mode: ReadingMode) -> AudioKey:
+        return segment.text, self._resolve_voice(segment, mode)
+
     def _request_audio(self, segment: SpeechSegment, mode: ReadingMode) -> GrowingAudio:
-        voice = self._resolve_voice(segment, mode)
-        cache_key = (segment.text, voice)
+        cache_key = self._audio_key(segment, mode)
         with self._lock:
             if cache_key not in self._audio_cache:
                 audio = GrowingAudio()
                 self._audio_cache[cache_key] = audio
-                self._speech_executor.submit(self._synthesize_logging_errors, segment.text, voice, audio)
+                self._synthesis_futures[cache_key] = self._speech_executor.submit(
+                    self._synthesize_logging_errors, cache_key[0], cache_key[1], audio)
             return self._audio_cache[cache_key]
+
+    def _drop_audio(self, keys: Iterable[AudioKey]) -> None:
+        """Forgets this audio; synthesis that has not started yet is cancelled."""
+        for key in list(keys):
+            self._audio_cache.pop(key, None)
+            future = self._synthesis_futures.pop(key, None)
+            if future is not None:
+                future.cancel()
 
     def preview_voice(self, voice: Voice, sample_text: str) -> None:
         """Speaks a sample with the current voice settings. Only when nothing else is being read."""

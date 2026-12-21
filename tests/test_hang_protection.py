@@ -1,4 +1,5 @@
 """Reading must never hang: audio that never comes, or stops coming, is given up after a time limit."""
+import gc
 import threading
 import time
 
@@ -55,3 +56,25 @@ def test_a_stalled_online_voice_hands_the_sentence_to_the_offline_voice(monkeypa
     speech.synthesize_into("The door creaks open.", Voice.MALE, audio)
     assert (audio.snapshot(), audio.is_complete) == (b"offline wave", True)
     assert time.monotonic() - start < 2
+
+
+def test_garbage_collection_during_playback_does_not_free_the_arriving_audio(monkeypatch):
+    monkeypatch.setattr(audio_player, "STALLED_PLAYBACK_SECONDS", 0.5)
+    audio = GrowingAudio()
+    audio.file_format = "wav"
+    with open(__file__.replace("test_hang_protection.py", "silence.wav"), "rb") as wave_file:
+        audio.append(wave_file.read())
+    is_playing = threading.Event()
+    is_playing.set()
+
+    def collect_garbage_while_playing():
+        while is_playing.is_set():
+            gc.collect()
+
+    collector = threading.Thread(target=collect_garbage_while_playing, daemon=True)
+    collector.start()
+    try:
+        assert audio_player.play_audio(audio, threading.Event(), get_volume=lambda: 0.0)
+    finally:
+        is_playing.clear()
+        collector.join()

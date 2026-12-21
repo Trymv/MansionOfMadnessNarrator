@@ -44,17 +44,22 @@ in other programs does not trigger anything. You can turn this off in the window
 
 Tick **Auto read** in the window (off by default) to have new text read without pressing a key:
 
-- While the game window is in front and nothing is being read, the screen is checked about every 0.75 s.
+- While the game window is in front and nothing is being read, the screen is checked every 0.4 s. Change this
+  with **check every** under the Auto read box (0.1 to 1 s). Lower finds new text sooner but uses more processor
+  time; below about 0.3 s it gains little, because the online voice takes about a second to start anyway.
 - A text is read once it is new and looks the same on two checks in a row, so text that is still appearing is not
   read half-drawn. It is read in the **R** key's voice, and pass/fail checks still stop and wait for **R**, **F**
   or **Shift+R**.
+- The voice starts preparing the text the first time it is seen, so it is ready by the second check. New text
+  is usually read about 1 second after it appears.
 - A text is read only once, also when you read it with a key. The same text is read again only after its dialog
   has closed.
 - Fewer than 4 words, such as a monster's name, does not count as a dialog.
 - Game menus are skipped: the main menu and its screens, Options and Graphics Settings, the Current
   Objective menu, the Message Log, confirmations such as "Save progress and quit game?" or "Set Fire?",
-  and "What type of weapon will you attack with?", Select Scenario, Select Investigators, the starting items, and
-  "End the Investigator Phase?". The keys still read all of them.
+  and "What type of weapon will you attack with?", Select Scenario, Select Investigators, the starting items,
+  "End the Investigator Phase?", and the loading screen quote before a scenario (the one with **Begin Scenario**).
+  The keys still read all of them.
 - A scenario's introduction or ending page (a page of text beside a picture) is skipped too, because the game
   narrates it itself.
 - New text waits while something is being read or paused; press **C** to stop and let it read the new text. A new
