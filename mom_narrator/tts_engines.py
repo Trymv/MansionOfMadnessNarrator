@@ -6,6 +6,7 @@ objects belong to the thread that created them.
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import os
 import re
@@ -13,12 +14,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
-from typing import List, Optional, Tuple
+import wave
+from typing import Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape
 
 from .audio_stream import MP3_FORMAT, WAV_FORMAT, GrowingAudio
-from .settings import Settings
+from .piper_voices import VoiceDownloader, describe_piper_voice, model_path
+from .settings import TTS_ENGINE_PIPER, TTS_ENGINE_SYSTEM, Settings
 from .speech_planner import Voice
 
 LOGGER = logging.getLogger(__name__)
@@ -211,6 +215,74 @@ class CommandLineTextToSpeech:
         return _read_and_delete_file(wave_path)
 
 
+class PiperVoiceNotReadyError(RuntimeError):
+    """The chosen Piper voice is still downloading (or could not be downloaded)."""
+
+
+def _import_piper_voice_class():
+    try:
+        from piper_tts import PiperVoice
+    except ImportError:  # piper-tts before 1.9 only has the old package name
+        from piper import PiperVoice
+    return PiperVoice
+
+
+def _import_synthesis_config_class():
+    try:
+        from piper_tts import SynthesisConfig
+    except ImportError:  # piper-tts before 1.9 only has the old package name
+        from piper import SynthesisConfig
+    return SynthesisConfig
+
+
+def speech_rate_to_length_scale(speech_rate_percent: int) -> float:
+    """Piper sets speed as the length of the speech: +50% speed is 1/1.5 of the normal length."""
+    return 1 / (1 + speech_rate_percent / 100)
+
+
+class PiperTextToSpeech:
+    """Piper voices, which run on this computer: offline, and the sound starts in about 0.1 s."""
+
+    def __init__(self, settings: Settings, downloader: VoiceDownloader) -> None:
+        self._settings = settings
+        self._downloader = downloader
+        self._lock = threading.Lock()
+        self._loaded_voices: Dict[str, object] = {}
+
+    def chosen_model_name(self, voice: Voice) -> str:
+        return self._settings.piper_female_voice if voice == Voice.FEMALE else self._settings.piper_male_voice
+
+    def load_voice(self, model_name: str):
+        """Loading takes about a second, so each voice is loaded once and kept."""
+        with self._lock:
+            if model_name not in self._loaded_voices:
+                if not self._downloader.is_downloaded(model_name):
+                    self._downloader.ensure_downloaded_in_background(model_name)
+                    raise PiperVoiceNotReadyError(f"{describe_piper_voice(model_name)} is not downloaded yet")
+                piper_voice_class = _import_piper_voice_class()
+                self._loaded_voices[model_name] = piper_voice_class.load(
+                    str(model_path(self._downloader.voice_directory, model_name)))
+            return self._loaded_voices[model_name]
+
+    def synthesize(self, text: str, voice: Voice) -> bytes:
+        piper_voice = self.load_voice(self.chosen_model_name(voice))
+        synthesis_config = _import_synthesis_config_class()(
+            length_scale=speech_rate_to_length_scale(self._settings.speech_rate_percent))
+        wave_buffer = io.BytesIO()
+        with wave.open(wave_buffer, "wb") as wave_file:
+            is_format_set = False
+            for chunk in piper_voice.synthesize(text, syn_config=synthesis_config):
+                if not is_format_set:
+                    wave_file.setframerate(chunk.sample_rate)
+                    wave_file.setsampwidth(chunk.sample_width)
+                    wave_file.setnchannels(chunk.sample_channels)
+                    is_format_set = True
+                wave_file.writeframes(chunk.audio_int16_bytes)
+            if not is_format_set:
+                raise RuntimeError("Piper returned no audio")
+        return wave_buffer.getvalue()
+
+
 def create_offline_engine(settings: Settings):
     if sys.platform == "win32":
         return WindowsSapiTextToSpeech(settings)
@@ -218,18 +290,36 @@ def create_offline_engine(settings: Settings):
 
 
 class TextToSpeech:
-    """Uses the engine chosen in the settings, and falls back to the offline engine on errors."""
+    """Uses the engine chosen in the settings, and falls back on errors: a Piper voice that is not downloaded
+    yet falls back to the online voice, and the online voice falls back to the system voice."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, piper_engine: Optional[PiperTextToSpeech] = None) -> None:
         self._settings = settings
         self._online_engine = EdgeTextToSpeech(settings)
         self._offline_engine = create_offline_engine(settings)
+        self._piper_engine = piper_engine
         self._online_failed_at: Optional[float] = None
 
     def _should_try_online(self) -> bool:
-        if self._settings.tts_engine != "edge":
+        if self._settings.tts_engine == TTS_ENGINE_SYSTEM:
             return False
         return self._online_failed_at is None or time.monotonic() - self._online_failed_at > ONLINE_RETRY_DELAY_SECONDS
+
+    def _try_piper_into(self, text: str, voice: Voice, audio: GrowingAudio) -> bool:
+        """Returns False when Piper could not read the text, so another engine reads it instead."""
+        if self._settings.tts_engine != TTS_ENGINE_PIPER or self._piper_engine is None:
+            return False
+        try:
+            wave_bytes = self._piper_engine.synthesize(text, voice)
+        except PiperVoiceNotReadyError as error:
+            LOGGER.info("Using the online voice: %s", error)
+            return False
+        except Exception as error:  # a broken voice file or a Piper bug must not stop the reading
+            LOGGER.warning("Piper voice failed, using another voice instead: %s", error)
+            return False
+        audio.file_format = WAV_FORMAT
+        audio.append(wave_bytes)
+        return True
 
     def _synthesize_offline_into(self, text: str, voice: Voice, audio: GrowingAudio) -> None:
         audio.file_format = WAV_FORMAT
@@ -245,13 +335,18 @@ class TextToSpeech:
             LOGGER.warning("Online voice failed, using the offline voice instead: %s", error)
             self._synthesize_offline_into(text, voice, audio)
 
+    def _synthesize_without_piper_into(self, text: str, voice: Voice, audio: GrowingAudio) -> None:
+        if self._should_try_online():
+            self._try_online_then_offline(text, voice, audio)
+        else:
+            self._synthesize_offline_into(text, voice, audio)
+
     def synthesize_into(self, text: str, voice: Voice, audio: GrowingAudio) -> None:
         """Fills audio with the spoken text and always marks it finished, with the error if one happened."""
         try:
-            if self._should_try_online():
-                self._try_online_then_offline(text, voice, audio)
-            else:
-                self._synthesize_offline_into(text, voice, audio)
+            is_read_by_piper = self._try_piper_into(text, voice, audio)
+            if not is_read_by_piper:
+                self._synthesize_without_piper_into(text, voice, audio)
             audio.finish()
         except Exception as error:  # report any engine failure to the player instead of hanging it
             audio.finish(error)

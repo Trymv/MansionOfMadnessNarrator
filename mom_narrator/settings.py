@@ -59,6 +59,12 @@ STOP_KEY_CHANGED_IN_VERSION = 5
 OLD_STOP_KEY = "s"
 DEFAULT_FEMALE_VOICE = "en-US-MichelleNeural"
 DEFAULT_MALE_VOICE = "en-US-BrianNeural"
+# The voice types (tts_engine values).
+TTS_ENGINE_ONLINE = "edge"
+TTS_ENGINE_PIPER = "piper"
+TTS_ENGINE_SYSTEM = "system"
+DEFAULT_PIPER_FEMALE_VOICE = "en_US-kristin-medium"
+DEFAULT_PIPER_MALE_VOICE = "en_US-joe-medium"
 # Defaults of older versions. Settings saved with them move to the current defaults; Sonia and Ryan
 # have also been removed from Microsoft's list of online voices.
 REPLACED_DEFAULT_VOICES = {
@@ -112,12 +118,14 @@ class Settings:
     auto_narrator_voice: str = "male"
     only_when_game_focused: bool = True
     game_window_title: str = "Mansions of Madness"
-    tts_engine: str = "edge"
+    tts_engine: str = TTS_ENGINE_ONLINE
     edge_female_voice: str = DEFAULT_FEMALE_VOICE
     edge_male_voice: str = DEFAULT_MALE_VOICE
     # Lower pitch (negative Hz) makes the online voices sound darker.
     edge_female_pitch_hz: int = -3
     edge_male_pitch_hz: int = -6
+    piper_female_voice: str = DEFAULT_PIPER_FEMALE_VOICE
+    piper_male_voice: str = DEFAULT_PIPER_MALE_VOICE
     system_female_voice: str = ""
     system_male_voice: str = ""
     speech_rate_percent: int = 0

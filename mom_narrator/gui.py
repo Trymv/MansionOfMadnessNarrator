@@ -15,10 +15,12 @@ from typing import Callable, Optional
 from .hotkeys import describe_hotkey
 from .key_dialog import KeyDialog
 from .paths import APP_ICON_ICO, APP_ICON_PNG
+from .piper_voices import piper_voices_for
 from .scrollable_frame import ScrollableFrame
 from .settings import (
     FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, MAXIMUM_AUTO_READ_CHECK_SECONDS, MINIMUM_AUTO_READ_CHECK_SECONDS,
-    HotkeySettings, Settings, assign_hotkey, describe_voice, reset_hotkeys_to_defaults, reset_to_defaults,
+    TTS_ENGINE_ONLINE, TTS_ENGINE_PIPER, TTS_ENGINE_SYSTEM, HotkeySettings, Settings, assign_hotkey, describe_voice,
+    reset_hotkeys_to_defaults, reset_to_defaults,
 )
 from .speech_planner import Voice
 
@@ -42,7 +44,8 @@ KEY_ACTION_DESCRIPTIONS = {
     "pause": "Pause / resume",
     "stop": "Stop",
 }
-ENGINE_CHOICES = (("Natural voices (online)", "edge"), ("System voices (offline)", "system"))
+ENGINE_CHOICES = (("Natural (online)", TTS_ENGINE_ONLINE), ("Piper (offline, fast)", TTS_ENGINE_PIPER),
+                  ("System (offline)", TTS_ENGINE_SYSTEM))
 PREVIEW_SENTENCE = (
     "The door creaks open, and a cold draft carries the smell of old candles into the hall. "
     "Something is waiting in the dark."
@@ -91,6 +94,8 @@ class NarratorWindow:
         self._on_settings_changed = on_settings_changed
         self._message_queue: "queue.Queue[tuple]" = queue.Queue()
         self.on_preview_voice: Optional[Callable[[Voice, str], None]] = None
+        # Called when Piper is chosen or a Piper voice changes, so the voice downloads and loads in time.
+        self.on_piper_voices_needed: Callable[[], None] = lambda: None
         # Called after a key changes, so the new key works at once.
         self.on_hotkeys_changed: Callable[[], None] = lambda: None
         self.is_choosing_key = False
@@ -256,6 +261,8 @@ class NarratorWindow:
         def apply_engine() -> None:
             self._settings.tts_engine = engine_variable.get()
             self._on_settings_changed()
+            self._build_engine_voices()
+            self.on_piper_voices_needed()
 
         engine_frame = ttk.Frame(parent)
         engine_frame.pack(anchor=tk.W, pady=(6, 0))
@@ -355,10 +362,52 @@ class NarratorWindow:
     def _build_voice_options(self, parent: ttk.Frame) -> None:
         frame = ttk.LabelFrame(parent, text="Voices", padding=8)
         frame.pack(fill=tk.X, pady=(10, 0))
+        ttk.Label(frame, text="Voice type:").pack(anchor=tk.W)
         self._build_engine_choice(frame)
-        ttk.Label(frame, text="Natural voices (lower depth = darker voice):").pack(anchor=tk.W, pady=(6, 0))
-        self._add_voice_picker(frame, Voice.MALE)
-        self._add_voice_picker(frame, Voice.FEMALE)
+        self._engine_voices_frame = ttk.Frame(frame)
+        self._engine_voices_frame.pack(fill=tk.X)
+        self._build_engine_voices()
+
+    def _build_engine_voices(self) -> None:
+        """Shows the voice pickers of the chosen voice type, so Preview plays the voice being picked."""
+        for widget in self._engine_voices_frame.winfo_children():
+            widget.destroy()
+        parent = self._engine_voices_frame
+        if self._settings.tts_engine == TTS_ENGINE_PIPER:
+            ttk.Label(parent, text="Piper voices run on this computer. Each downloads once (about 60 MB) the "
+                                   "first time it is chosen; the online voice reads until then.",
+                      foreground="gray", wraplength=500).pack(anchor=tk.W, pady=(6, 0))
+            self._add_piper_voice_picker(parent, Voice.MALE)
+            self._add_piper_voice_picker(parent, Voice.FEMALE)
+        elif self._settings.tts_engine == TTS_ENGINE_SYSTEM:
+            ttk.Label(parent, text="Uses the voices installed on this computer.",
+                      foreground="gray").pack(anchor=tk.W, pady=(6, 0))
+        else:
+            ttk.Label(parent, text="Natural voices (lower depth = darker voice):").pack(anchor=tk.W, pady=(6, 0))
+            self._add_voice_picker(parent, Voice.MALE)
+            self._add_voice_picker(parent, Voice.FEMALE)
+
+    def _add_piper_voice_picker(self, parent: ttk.Frame, voice: Voice) -> None:
+        is_female = voice == Voice.FEMALE
+        setting_name = "piper_female_voice" if is_female else "piper_male_voice"
+        voices_by_description = {info.description: info.model_name for info in piper_voices_for(voice)}
+        descriptions_by_voice = {model_name: description for description, model_name in voices_by_description.items()}
+        current_voice = getattr(self._settings, setting_name)
+        row = ttk.Frame(parent)
+        row.pack(fill=tk.X, pady=(6, 0))
+        ttk.Label(row, text="Woman" if is_female else "Man", width=SLIDER_LABEL_WIDTH).pack(side=tk.LEFT)
+        variable = tk.StringVar(value=descriptions_by_voice.get(current_voice, current_voice))
+
+        def apply_voice(_event: object = None) -> None:
+            setattr(self._settings, setting_name, voices_by_description[variable.get()])
+            self._on_settings_changed()
+            self.on_piper_voices_needed()
+
+        picker = ttk.Combobox(row, textvariable=variable, values=list(voices_by_description), state="readonly",
+                              width=28)
+        picker.bind("<<ComboboxSelected>>", apply_voice)
+        picker.pack(side=tk.LEFT, padx=8)
+        ttk.Button(row, text="Preview", command=lambda: self._preview(voice)).pack(side=tk.LEFT)
 
     def _build_log(self, parent: ttk.Frame) -> None:
         frame = ttk.LabelFrame(parent, text="What was read", padding=4)

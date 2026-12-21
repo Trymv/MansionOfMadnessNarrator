@@ -46,12 +46,12 @@ Tick **Auto read** in the window (off by default) to have new text read without 
 
 - While the game window is in front and nothing is being read, the screen is checked every 0.4 s. Change this
   with **check every** under the Auto read box (0.1 to 1 s). Lower finds new text sooner but uses more processor
-  time; below about 0.3 s it gains little, because the online voice takes about a second to start anyway.
+  time; below about 0.3 s it gains little, because reading the text on screen takes 0.3-0.8 s anyway.
 - A text is read once it is new and looks the same on two checks in a row, so text that is still appearing is not
   read half-drawn. It is read in the **R** key's voice, and pass/fail checks still stop and wait for **R**, **F**
   or **Shift+R**.
-- The voice starts preparing the text the first time it is seen, so it is ready by the second check. New text
-  is usually read about 1 second after it appears.
+- The voice starts preparing the text the first time it is seen, so it is ready by the second check. With the
+  online voices, new text is usually read about 1 second after it appears; Piper voices are quicker still.
 - A text is read only once, also when you read it with a key. The same text is read again only after its dialog
   has closed.
 - Fewer than 4 words, such as a monster's name, does not count as a dialog.
@@ -117,7 +117,7 @@ Linux notes:
 - Global keys and screenshots need an **X11** session (or XWayland for the game). Pure Wayland sessions
   block programs from reading keys and the screen of other programs.
 - `xdotool` lets the app find the game window; without it, keys always work and the whole monitor is read.
-- `espeak-ng` is only needed for offline voices.
+- `espeak-ng` is only needed for the System voices.
 
 ### Manual install (any system)
 
@@ -134,11 +134,19 @@ python -m venv .venv
   Microsoft's speech service. Defaults: `en-US-MichelleNeural` (woman) and `en-US-BrianNeural` (man), both
   slightly lowered for a darker storyteller sound. Speech starts playing while the rest of the sentence is still
   arriving.
+- **Piper voices (offline, fast)** run on your own computer with [Piper](https://github.com/OHF-Voice/piper1-gpl),
+  so they work without internet and start speaking in about 0.1 s (the online voices take about 0.9 s). They sound
+  a little flatter than the online voices. There are four men (Joe, Norman, John, and a Northern English man) and
+  four women (Kristin, Linda, Alba and Cori). Each voice is downloaded once, about 60 MB, the first time it is
+  chosen; the status line shows the progress, and the online voice reads until the download is done. Voices are
+  kept in `%LOCALAPPDATA%\mom-narrator\voices` on Windows and `~/.local/share/mom-narrator/voices` on Linux, so
+  updating the app keeps them. The speed setting works for them; depth does not.
 - **System voices (offline)** uses the voices installed on your computer: Windows speech voices, or eSpeak NG on Linux.
   If the online voices fail, the app switches to these automatically for a minute.
 
-In the window's **Voices** box you can pick the man's and the woman's voice, set each one's **depth** (lower is
-darker) and press **Preview** to hear it. Each voice shows its accent, and "storyteller" marks the voices Microsoft
+In the window's **Voices** box, choose the **Voice type**. The box then shows that type's voices: pick the man's
+and the woman's voice and press **Preview** to hear it. For the online voices you can also set each one's **depth**
+(lower is darker). Each voice shows its accent, and "storyteller" marks the voices Microsoft
 made for reading novels (all of them American). The list leaves out Microsoft's "Multilingual" voices on purpose: they
 take 2 to 8 seconds to start speaking.
 
@@ -157,6 +165,9 @@ default after asking you to confirm; the keys have their own **Restore default k
 | --- | --- |
 | `hotkeys` | The seven keys (also in the window): a letter or digit (`"r"`, `"1"`) or a letter with Shift (`"shift+r"`). A letter pressed with Shift only triggers its Shift key. |
 | `auto_read_new_text` | Read new text by itself, without a key press (also in the window). Off by default. |
+| `auto_read_check_seconds` | How often auto read looks for new text, 0.1 to 1 (also in the window). Default 0.4. |
+| `tts_engine` | The voice type (also in the window): `"edge"` (online), `"piper"` or `"system"`. |
+| `piper_female_voice`, `piper_male_voice` | Piper voice names, such as `"en_US-joe-medium"` (also in the window). |
 | `stop_on_pass_fail_checks` | Wait at pass/fail checks (also in the window). |
 | `auto_narrator_voice` | `"male"` or `"female"`: the **R** key's voice (also in the window). |
 | `edge_female_voice`, `edge_male_voice` | Online voice names (also in the window). Any name from `edge-tts --list-voices` works. |
@@ -219,12 +230,29 @@ which writes `assets/app_icon.png` and `assets/app_icon.ico`.
 | `text_corrections.py` | Fixes numbers OCR read as letters, such as "suffer I Horror". |
 | `speech_planner.py` | Sentences and comma clauses, placement filter, conversation choices, and who speaks quotes. |
 | `tts_engines.py`, `audio_stream.py`, `audio_player.py` | Speech synthesis and playback, streamed as it arrives. |
+| `piper_voices.py` | The Piper voices offered, and downloading them the first time. |
 | `silence_trimmer.py` | Shortens the silence between sentences. |
 | `gui.py`, `single_instance.py` | The window; only one copy of the app runs at a time. |
 
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+### Credits for the Piper voices
+
+[Piper](https://github.com/OHF-Voice/piper1-gpl) is licensed under the GPL 3.0. It is not included in this
+repository: the install scripts download it with pip. The voices come from the
+[Piper voice collection](https://huggingface.co/rhasspy/piper-voices) and are downloaded when first chosen.
+They were made from these recordings:
+
+| Voice | Recordings | License |
+| --- | --- | --- |
+| Joe | [OHF-Voice voice datasets](https://github.com/OHF-Voice/voice-datasets) | CC0 |
+| Norman, John, Kristin | [LibriVox](https://librivox.org) readings | Public domain |
+| Northern English man | [Crowdsourced English speech, OpenSLR 83](http://www.openslr.org/83/) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| Linda | [The LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/) | Public domain |
+| Alba | [University of Edinburgh DataShare 10283/3270](https://datashare.ed.ac.uk/handle/10283/3270) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Cori | [Hi-Fi Multi-Speaker English TTS Dataset, NVIDIA (OpenSLR 109)](https://www.openslr.org/109/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 This is an unofficial fan-made helper. It is not affiliated with or endorsed by Fantasy Flight Games, the
 publisher of Mansions of Madness. The small skill-icon images in `assets/icons` are cut from the game's
