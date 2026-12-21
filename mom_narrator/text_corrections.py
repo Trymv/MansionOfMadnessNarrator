@@ -35,6 +35,13 @@ SKILL_NAMES = "Strength|Agility|Observation|Lore|Influence|Will"
 DOUBLED_OPENING_PARENTHESIS_PATTERN = re.compile(r"\(\s*\(")
 # The "(" right before an icon is often lost: "meaning Lore; 1)" -> "meaning (Lore; 1)".
 SKILL_TEST_WITHOUT_PARENTHESIS_PATTERN = re.compile(rf"(?<![(\w])\b({SKILL_NAMES})(?=(?:;\s*\w{{1,2}})?\s*\))")
+# OCR can read an icon followed by a bonus as junk inside the brackets, so the skill name lands in front:
+# "forehead Strength (<+1)" -> "forehead (Strength +1)".
+SKILL_BEFORE_BONUS_PATTERN = re.compile(rf"\b({SKILL_NAMES})\s*\(\s*[^\w\s]*?\s*(?=[+-]\d)")
+# OCR sometimes reads a small "l" at the start of a word as a capital "I": "volume of Iead". Only inside a
+# sentence (after a small letter or a comma), and only before a vowel, which a word starting with "I" rarely
+# has there; "Ia!" and words like "In" or "It" stay.
+CAPITAL_I_FOR_SMALL_L_PATTERN = re.compile(r"(?<=[a-z,;] )I(?=[aeiouy][a-z]+\b)")
 # OCR sometimes adds a full stop at the end of a line ("mumbling. unfamiliar words"). A sentence never
 # starts with a small letter, so such a full stop is dropped; "..." is left alone.
 STRAY_FULL_STOP_PATTERN = re.compile(r"(?<=\w)\.(?=\s+[a-z])")
@@ -50,4 +57,6 @@ def fix_misread_numbers(text: str) -> str:
 def fix_misread_punctuation(text: str) -> str:
     text = DOUBLED_OPENING_PARENTHESIS_PATTERN.sub("(", text)
     text = SKILL_TEST_WITHOUT_PARENTHESIS_PATTERN.sub(r"(\g<1>", text)
+    text = SKILL_BEFORE_BONUS_PATTERN.sub(r"(\g<1> ", text)
+    text = CAPITAL_I_FOR_SMALL_L_PATTERN.sub("l", text)
     return STRAY_FULL_STOP_PATTERN.sub("", text)

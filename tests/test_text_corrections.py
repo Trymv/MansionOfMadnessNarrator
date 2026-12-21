@@ -42,3 +42,19 @@ def test_full_stop_before_a_small_letter_is_dropped():
 def test_doubled_parenthesis_before_a_skill_test_is_made_single():
     assert fix_misread_punctuation("you gasp for breath ((Strength; 2). If") == "you gasp for breath (Strength; 2). If"
     assert fix_misread_punctuation("for breath ( (Strength; 2).") == "for breath (Strength; 2)."
+
+
+def test_skill_name_in_front_of_a_bonus_moves_inside_the_brackets():
+    assert fix_misread_punctuation("with your fists, knees, and forehead Strength (<+1). The monster") == (
+        "with your fists, knees, and forehead (Strength +1). The monster")
+    assert fix_misread_punctuation("magic words Lore (+1).") == "magic words (Lore +1)."
+
+
+def test_capital_i_read_for_a_small_l_inside_a_sentence_is_fixed():
+    assert fix_misread_punctuation("with sheer volume of Iead. You fire") == "with sheer volume of lead. You fire"
+    assert fix_misread_punctuation("You may, Iater, Iook again.") == "You may, later, look again."
+
+
+def test_real_words_starting_with_capital_i_stay():
+    text = "If you pass, I am sure. It is in the Item, Influence and Investigator rules. Ia! Ia! Cthulhu."
+    assert fix_misread_punctuation(text) == text

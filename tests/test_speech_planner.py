@@ -241,3 +241,11 @@ def test_voices_get_readable_names():
     assert describe_voice("en-US-MichelleNeural") == "Michelle (American, storyteller)"
     assert describe_voice("custom") == "custom"
 
+
+
+def test_strength_bonus_gets_its_pause():
+    segments = plan(fix_misread_punctuation(
+        "You swing wildly with your fists, knees, and forehead Strength (<+1). The monster suffers damage."))
+    assert [segment.text for segment in segments] == [
+        "You swing wildly with your fists, knees, and forehead", "(Strength plus 1).", "The monster suffers damage.",
+    ]

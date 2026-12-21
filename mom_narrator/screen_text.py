@@ -23,6 +23,8 @@ MINIMUM_TEXT_AFTER_ICON_CONFIDENCE = 0.8
 class ScreenText:
     main_text: str = ""
     button_labels: List[str] = field(default_factory=list)
+    # Every line of text found anywhere on screen, such as a menu's title. Auto read uses it to spot menus.
+    all_lines: List[str] = field(default_factory=list)
 
 
 class ScreenTextReader:
@@ -33,10 +35,12 @@ class ScreenTextReader:
     def read_screen_text(self, image_bgr: np.ndarray) -> ScreenText:
         lines = self._ocr_engine.read_lines(image_bgr)
         layout = find_dialog_layout(lines, image_bgr.shape[0])
+        all_lines = [line.text for line in lines]
         if layout.main_block is None:
-            return ScreenText()
+            return ScreenText(all_lines=all_lines)
         grayscale_image = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
         return ScreenText(
+            all_lines=all_lines,
             main_text=self._read_block_with_icons(image_bgr, grayscale_image, layout.main_block),
             button_labels=[self._read_block_with_icons(image_bgr, grayscale_image, block)
                            for block in layout.button_blocks],

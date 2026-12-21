@@ -34,6 +34,18 @@ UNCHANGED_SCREEN_MAXIMUM_DIFFERENCE = 1.5
 # checks (3 seconds) even when the screen looks unchanged.
 MAXIMUM_CHECKS_WITHOUT_RECOGNITION = 4
 WORD_PATTERN = re.compile(r"[a-z0-9]+")
+# A line anywhere on screen that is exactly one of these marks a game menu, confirmation or the message log,
+# which auto read leaves alone. The keys still read them. "Confirm" is not one: story puzzles have it too.
+MENU_MARKER_LINES = {
+    "message log", "current objective", "resume scenario", "save and quit", "end game",
+    "set fire", "investigator eliminated", "options", "graphics settings", "new game", "my collection",
+    "collection", "quit",
+}
+# The start of a dialog text that is a menu question rather than story.
+MENU_TEXT_STARTS = (
+    "what type of weapon will you attack with", "save progress and quit game", "are you sure you want",
+    "resume saved game", "mansions of madness",
+)
 
 
 def normalize_text(text: str) -> str:
@@ -44,6 +56,12 @@ def is_same_text(first_text: str, second_text: str) -> bool:
     if not first_text or not second_text:
         return False
     return difflib.SequenceMatcher(None, first_text, second_text).ratio() >= SAME_TEXT_MINIMUM_SIMILARITY
+
+
+def is_game_menu(screen_text: ScreenText) -> bool:
+    normalized_lines = {normalize_text(line) for line in screen_text.all_lines + screen_text.button_labels}
+    has_menu_marker_line = not normalized_lines.isdisjoint(MENU_MARKER_LINES)
+    return has_menu_marker_line or normalize_text(screen_text.main_text).startswith(MENU_TEXT_STARTS)
 
 
 class NewTextDetector:
@@ -135,6 +153,9 @@ class AutoReader:
         if image is None:
             return
         screen_text = self._recognize_if_screen_changed(image)
+        # A menu is skipped without telling the detector, so the dialog under it is not read again afterwards.
+        if is_game_menu(screen_text):
+            return
         if self._detector.is_new_settled_text(screen_text.main_text):
             LOGGER.info("Auto read found new text: %s | buttons: %s", screen_text.main_text, screen_text.button_labels)
             self._read_new_text(self._plan_segments(screen_text))

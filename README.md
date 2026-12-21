@@ -42,6 +42,9 @@ Tick **Auto read** in the window (off by default) to have new text read without 
 - A text is read only once, also when you read it with a key. The same text is read again only after its dialog
   has closed.
 - Fewer than 4 words, such as a monster's name, does not count as a dialog.
+- Game menus are skipped: the main menu and its screens, Options and Graphics Settings, the Current
+  Objective menu, the Message Log, confirmations such as "Save progress and quit game?" or "Set Fire?",
+  and "What type of weapon will you attack with?". The keys still read all of them.
 - New text waits while something is being read or paused; press **S** to stop and let it read the new text. A new
   dialog does replace a pass/fail check that was left waiting.
 - The text is only recognised again when the screen changes, or every 3 seconds, so auto read uses little CPU

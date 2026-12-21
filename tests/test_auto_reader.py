@@ -1,6 +1,6 @@
 import numpy as np
 
-from mom_narrator.auto_reader import AutoReader, NewTextDetector
+from mom_narrator.auto_reader import AutoReader, NewTextDetector, is_game_menu
 from mom_narrator.screen_text import ScreenText
 
 DIALOG = "You race through the incantation and the arcane gestures."
@@ -111,3 +111,33 @@ def test_nothing_is_read_while_the_game_is_not_in_front():
     auto_reader.check_screen()
     auto_reader.check_screen()
     assert (screen.read_texts, screen.recognize_count) == ([], 0)
+
+
+def test_menus_confirmations_and_the_message_log_are_recognised():
+    assert is_game_menu(ScreenText("You must interrupt the ritual.", ["Resume Scenario"], ["CURRENT OBJECTIVE"]))
+    assert is_game_menu(ScreenText("Closing one eye, you sight along the barrel.", [], ["Message Log", "3"]))
+    assert is_game_menu(ScreenText("Are you sure you want to end the game?", ["Cancel", "End Game"]))
+    assert is_game_menu(ScreenText("What type of weapon will you attack with?", ["Attack with a Firearm"]))
+    assert is_game_menu(ScreenText("MANSIONS OF MADNESS SECONDEDITION", ["New Game", "Continue", "Quit"]))
+
+
+def test_story_with_a_confirm_button_or_continue_is_not_a_menu():
+    assert not is_game_menu(ScreenText("You dig through the dense paperwork.", [], ["0", "+", "Confirm"]))
+    assert not is_game_menu(ScreenText(DIALOG, ["Continue"], [DIALOG, "Continue"]))
+
+
+def test_a_menu_over_a_read_dialog_does_not_make_it_read_again():
+    screen = FakeScreen()
+    auto_reader = screen.make_auto_reader()
+    auto_reader.check_screen()
+    auto_reader.check_screen()
+    menu = ScreenText("Closing one eye, you sight along the barrel and fire.", [], ["Message Log"])
+    screen.recognize = lambda image: menu
+    for brightness in (50, 100, 150):
+        screen.image = np.full((90, 160, 3), brightness, dtype=np.uint8)
+        auto_reader.check_screen()
+    screen.recognize = lambda image: ScreenText(main_text=DIALOG)
+    screen.image = np.zeros((90, 160, 3), dtype=np.uint8)
+    auto_reader.check_screen()
+    auto_reader.check_screen()
+    assert screen.read_texts == [[DIALOG]]
