@@ -209,3 +209,12 @@ def test_the_loading_screen_quote_is_skipped_before_and_after_it_has_loaded():
     assert is_game_menu(ScreenText(quote, ["Loading..."], [quote, "- H.P. Lovecraft, The Shunned House"]))
     assert is_game_menu(ScreenText(quote, [], [quote, "\u2013 H.P. Lovecraft"]))
     assert not is_game_menu(ScreenText("You lose your grip. -1 Health.", [], ["You lose your grip.", "-1 Health."]))
+
+
+def test_puzzle_screens_are_skipped_but_a_monster_that_moves_is_read():
+    counters = "Moves:12 Total Moves: 12"
+    assert is_game_menu(ScreenText(counters, [], ["Skill:", "Moves:12", "Total Moves:", "12"]))
+    assert is_game_menu(ScreenText("PUZZLE COMPLETED", ["Close"], ["PUZZLE COMPLETED", "Close"]))
+    monster_text = "The Hunting Horror moves 3 spaces toward the investigator. Then it attacks that investigator."
+    lines = ["The Hunting Horror", "moves 3 spaces toward the investigator.", "Then it attacks that investigator."]
+    assert not is_game_menu(ScreenText(monster_text, ["The monster attacks."], lines))
