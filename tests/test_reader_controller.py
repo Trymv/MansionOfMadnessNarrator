@@ -275,3 +275,16 @@ def test_audio_prepared_for_text_that_changed_does_not_hold_up_the_new_text(play
     wait_until(lambda: controller.state == ReaderState.IDLE and len(player.finished) == 1)
     assert synthesized_texts == ["half drawn one", "finished text"]
     assert player.finished == ["finished text:male"]
+
+
+def test_preview_after_a_voice_change_makes_the_sentence_again_with_the_new_voice(player):
+    synthesized_texts = []
+    voice_settings = {"male voice": "first voice"}
+    controller = ReaderController(lambda: [], make_recording_synthesize(synthesized_texts), lambda status: None,
+                                  get_voice_settings=lambda: voice_settings["male voice"])
+    controller.preview_voice(Voice.MALE, "sample")
+    wait_until(lambda: controller.state == ReaderState.IDLE and len(player.finished) == 1)
+    voice_settings["male voice"] = "second voice"
+    controller.preview_voice(Voice.MALE, "sample")
+    wait_until(lambda: controller.state == ReaderState.IDLE and len(player.finished) == 2)
+    assert synthesized_texts == ["sample", "sample"]

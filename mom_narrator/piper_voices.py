@@ -35,9 +35,6 @@ class PiperVoiceInfo:
     gender: Voice
     name: str
     accent: str
-    # The middle of the pitches this voice reads sentences at (measured over 20 sentences from the game);
-    # pitch_leveler moves each sentence toward it.
-    usual_pitch_hz: float
 
     @property
     def description(self) -> str:
@@ -45,24 +42,19 @@ class PiperVoiceInfo:
 
 
 PIPER_VOICES = (
-    PiperVoiceInfo("en_US-joe-medium", Voice.MALE, "Joe", "American", 93.0),
-    PiperVoiceInfo("en_US-norman-medium", Voice.MALE, "Norman", "American", 105.5),
-    PiperVoiceInfo("en_US-john-medium", Voice.MALE, "John", "American", 114.0),
-    PiperVoiceInfo("en_GB-northern_english_male-medium", Voice.MALE, "Northern English man", "British", 108.5),
-    PiperVoiceInfo("en_US-kristin-medium", Voice.FEMALE, "Kristin", "American", 153.5),
-    PiperVoiceInfo("en_US-ljspeech-medium", Voice.FEMALE, "Linda", "American", 197.0),
-    PiperVoiceInfo("en_GB-alba-medium", Voice.FEMALE, "Alba", "Scottish", 204.0),
-    PiperVoiceInfo("en_GB-cori-medium", Voice.FEMALE, "Cori", "British", 204.0),
+    PiperVoiceInfo("en_US-joe-medium", Voice.MALE, "Joe", "American"),
+    PiperVoiceInfo("en_US-norman-medium", Voice.MALE, "Norman", "American"),
+    PiperVoiceInfo("en_US-john-medium", Voice.MALE, "John", "American"),
+    PiperVoiceInfo("en_GB-northern_english_male-medium", Voice.MALE, "Northern English man", "British"),
+    PiperVoiceInfo("en_US-kristin-medium", Voice.FEMALE, "Kristin", "American"),
+    PiperVoiceInfo("en_US-ljspeech-medium", Voice.FEMALE, "Linda", "American"),
+    PiperVoiceInfo("en_GB-alba-medium", Voice.FEMALE, "Alba", "Scottish"),
+    PiperVoiceInfo("en_GB-cori-medium", Voice.FEMALE, "Cori", "British"),
 )
 
 
 def piper_voices_for(gender: Voice):
     return [voice_info for voice_info in PIPER_VOICES if voice_info.gender == gender]
-
-
-def usual_pitch_of(model_name: str) -> Optional[float]:
-    voice_info = next((info for info in PIPER_VOICES if info.model_name == model_name), None)
-    return voice_info.usual_pitch_hz if voice_info else None
 
 
 def describe_piper_voice(model_name: str) -> str:

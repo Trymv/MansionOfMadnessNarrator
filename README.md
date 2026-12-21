@@ -144,8 +144,8 @@ python -m venv .venv
   chosen; the status line shows the progress, and the online voice reads until the download is done. Voices are
   kept in `%LOCALAPPDATA%\mom-narrator\voices` on Windows and `~/.local/share/mom-narrator/voices` on Linux, so
   updating the app keeps them. The speed setting works for them; depth does not. Every sentence is set to the
-  same loudness, close to the online voices', and moved to the voice's usual pitch: Piper picks the pitch from
-  the words, and one sentence could come out several notes lower than the next, like a different person.
+  same loudness, close to the online voices'. Piper picks the pitch from the words, so some voices sound
+  higher or lower from one sentence to the next; Joe and Kristin vary the least.
 - **System voices (offline)** uses the voices installed on your computer: Windows speech voices, or eSpeak NG on Linux.
   If the online voices fail, the app switches to these automatically for a minute.
 
@@ -237,7 +237,6 @@ which writes `assets/app_icon.png` and `assets/app_icon.ico`.
 | `speech_planner.py` | Sentences and comma clauses, placement filter, conversation choices, and who speaks quotes. |
 | `tts_engines.py`, `audio_stream.py`, `audio_player.py` | Speech synthesis and playback, streamed as it arrives. |
 | `piper_voices.py` | The Piper voices offered, and downloading them the first time. |
-| `pitch_leveler.py` | Moves each Piper sentence to the voice's usual pitch (TD-PSOLA, numpy only). |
 | `silence_trimmer.py` | Shortens the silence between sentences. |
 | `gui.py`, `single_instance.py` | The window; only one copy of the app runs at a time. |
 

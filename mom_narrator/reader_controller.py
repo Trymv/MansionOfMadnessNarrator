@@ -15,7 +15,7 @@ import logging
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor
 from enum import Enum
-from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Callable, Dict, Hashable, Iterable, List, Optional, Set, Tuple
 
 from .audio_player import play_audio
 from .audio_stream import GrowingAudio
@@ -34,7 +34,9 @@ TRAILING_SHARE_OF_PAUSE_TRIM = 0.75
 PREFETCH_SEGMENT_COUNT = 3
 
 
-AudioKey = Tuple[str, Voice]
+# The text, the voice, and the voice settings it was made with: audio made before a voice or speed change
+# (such as the Preview sentence) is not played again after it.
+AudioKey = Tuple[str, Voice, Hashable]
 
 
 class ReaderState(Enum):
@@ -67,8 +69,10 @@ class ReaderController:
                  synthesize: Callable[[str, Voice, GrowingAudio], None],
                  on_status_changed: Callable[[str], None],
                  get_auto_narrator_voice: Callable[[], Voice] = lambda: Voice.MALE,
-                 get_volume: Callable[[], float] = lambda: 1.0) -> None:
+                 get_volume: Callable[[], float] = lambda: 1.0,
+                 get_voice_settings: Callable[[], Hashable] = lambda: None) -> None:
         self._get_auto_narrator_voice = get_auto_narrator_voice
+        self._get_voice_settings = get_voice_settings
         self._get_volume = get_volume
         self._capture_segments = capture_segments
         self._synthesize = synthesize
@@ -254,7 +258,7 @@ class ReaderController:
         return resolve_voice(segment, mode, self._get_auto_narrator_voice())
 
     def _audio_key(self, segment: SpeechSegment, mode: ReadingMode) -> AudioKey:
-        return segment.text, self._resolve_voice(segment, mode)
+        return segment.text, self._resolve_voice(segment, mode), self._get_voice_settings()
 
     def _request_audio(self, segment: SpeechSegment, mode: ReadingMode) -> GrowingAudio:
         cache_key = self._audio_key(segment, mode)

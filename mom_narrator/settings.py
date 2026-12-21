@@ -175,6 +175,13 @@ def reset_to_defaults(settings: Settings) -> None:
             setattr(settings, settings_field.name, getattr(default_settings, settings_field.name))
 
 
+def voice_settings_signature(settings: Settings) -> tuple:
+    """Every setting that changes how a sentence sounds when it is made (the volume is applied while playing)."""
+    return (settings.tts_engine, settings.edge_female_voice, settings.edge_male_voice, settings.edge_female_pitch_hz,
+            settings.edge_male_pitch_hz, settings.piper_female_voice, settings.piper_male_voice,
+            settings.system_female_voice, settings.system_male_voice, settings.speech_rate_percent)
+
+
 def reset_hotkeys_to_defaults(settings: Settings) -> None:
     settings.hotkeys = HotkeySettings()
 

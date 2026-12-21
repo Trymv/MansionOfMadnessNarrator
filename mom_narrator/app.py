@@ -20,7 +20,10 @@ from .piper_voices import VoiceDownloader, get_piper_voice_directory
 from .reader_controller import ReaderController
 from .screen_capture import capture_screen
 from .screen_text import ScreenText, ScreenTextReader
-from .settings import TTS_ENGINE_PIPER, HotkeySettings, Settings, get_settings_directory, load_settings, save_settings
+from .settings import (
+    TTS_ENGINE_PIPER, HotkeySettings, Settings, get_settings_directory, load_settings, save_settings,
+    voice_settings_signature,
+)
 from .single_instance import acquire_single_instance_lock
 from .speech_planner import ReadingMode, SpeechOptions, SpeechSegment, Voice, plan_speech
 from .tts_engines import PiperTextToSpeech, PiperVoiceNotReadyError, TextToSpeech
@@ -234,6 +237,7 @@ def run_app(settings_directory: Path) -> None:
         pipeline.capture_segments, TextToSpeech(settings, piper_engine).synthesize_into, window.show_status,
         get_auto_narrator_voice=lambda: Voice.FEMALE if settings.auto_narrator_voice == Voice.FEMALE.value else Voice.MALE,
         get_volume=lambda: settings.volume_percent / 100,
+        get_voice_settings=lambda: voice_settings_signature(settings),
     )
     window.on_preview_voice = controller.preview_voice
     window.on_piper_voices_needed = lambda: prepare_piper_voices(settings, piper_engine)
