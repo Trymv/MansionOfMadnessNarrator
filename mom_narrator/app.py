@@ -207,7 +207,7 @@ def build_hotkey_actions(hotkeys: HotkeySettings, controller: ReaderController) 
 def _load_chosen_piper_voices(piper_engine: PiperTextToSpeech) -> None:
     for voice in (Voice.MALE, Voice.FEMALE):
         try:
-            piper_engine.load_voice(piper_engine.chosen_model_name(voice))
+            piper_engine.load_voice(piper_engine.chosen_voice_id(voice))
         except PiperVoiceNotReadyError:
             LOGGER.info("A Piper voice is downloading; it is used once it is ready")
         except Exception:  # a broken voice file must not stop the app; reading falls back to another voice

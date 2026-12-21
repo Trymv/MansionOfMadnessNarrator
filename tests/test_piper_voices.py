@@ -7,7 +7,8 @@ import pytest
 
 from mom_narrator.audio_stream import GrowingAudio
 from mom_narrator.piper_voices import (
-    PIPER_VOICES, VoiceDownloader, describe_piper_voice, is_voice_downloaded, piper_voices_for, voice_file_url,
+    PIPER_VOICES, VoiceDownloader, describe_piper_voice, is_voice_downloaded, piper_voices_for, split_voice_id,
+    voice_file_url,
 )
 from mom_narrator.settings import (
     DEFAULT_PIPER_FEMALE_VOICE, DEFAULT_PIPER_MALE_VOICE, TTS_ENGINE_ONLINE, TTS_ENGINE_PIPER, Settings,
@@ -41,10 +42,10 @@ class FakeServer:
         return FakeResponse(b"{}" if url.endswith(".json") else MODEL_BYTES)
 
 
-def test_four_men_and_four_women_are_offered_including_the_defaults():
-    assert len(piper_voices_for(Voice.MALE)) == 4
+def test_seven_men_and_four_women_are_offered_including_the_defaults():
+    assert len(piper_voices_for(Voice.MALE)) == 7
     assert len(piper_voices_for(Voice.FEMALE)) == 4
-    offered_names = {voice_info.model_name for voice_info in PIPER_VOICES}
+    offered_names = {voice_info.voice_id for voice_info in PIPER_VOICES}
     assert {DEFAULT_PIPER_MALE_VOICE, DEFAULT_PIPER_FEMALE_VOICE} <= offered_names
     assert describe_piper_voice("en_GB-alba-medium") == "Alba (Scottish)"
 
@@ -161,3 +162,30 @@ def test_quiet_and_loud_sentences_end_up_equally_loud_without_clipping():
     assert np.abs(level_to_steady_loudness(spiky).astype(np.int32)).max() <= 32767 * 0.9 + 1
     silence = np.zeros(100, dtype=np.int16)
     assert np.array_equal(level_to_steady_loudness(silence), silence)
+
+
+def test_a_reader_in_a_many_reader_file_uses_that_file_and_reader():
+    assert split_voice_id("en_GB-vctk-medium#p254") == ("en_GB-vctk-medium", "p254")
+    assert split_voice_id("en_US-joe-medium") == ("en_US-joe-medium", None)
+    deep_voice = next(info for info in PIPER_VOICES if info.voice_id == "en_GB-vctk-medium#p254")
+    assert deep_voice.model_name == "en_GB-vctk-medium"
+    assert voice_file_url(deep_voice.model_name, ".onnx").endswith("/en/en_GB/vctk/medium/en_GB-vctk-medium.onnx")
+    assert describe_piper_voice("en_GB-vctk-medium#p254") == "Deep man p254 (British)"
+
+
+def test_choosing_a_reader_that_is_not_downloaded_downloads_its_file(tmp_path):
+    started_downloads = []
+
+    class RecordingDownloader:
+        voice_directory = tmp_path
+
+        def is_downloaded(self, model_name):
+            return False
+
+        def ensure_downloaded_in_background(self, model_name):
+            started_downloads.append(model_name)
+
+    piper_engine = PiperTextToSpeech(Settings(piper_male_voice="en_GB-aru-medium#02"), RecordingDownloader())
+    with pytest.raises(PiperVoiceNotReadyError, match="Deep man ARU 02"):
+        piper_engine.synthesize("Hello.", Voice.MALE)
+    assert started_downloads == ["en_GB-aru-medium"]

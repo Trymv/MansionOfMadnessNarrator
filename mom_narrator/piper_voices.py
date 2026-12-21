@@ -1,7 +1,8 @@
 """The Piper voices offered in the window, where they are kept, and downloading them the first time.
 
 Piper voices run on this computer, so they work offline and start speaking in about 0.1 s. Each voice is a
-file of about 60 MB, downloaded from the Piper project's voice collection when it is first chosen.
+file of 60-75 MB, downloaded from the Piper project's voice collection when it is first chosen. Some files
+hold many readers; a voice from one of them is saved as "file#reader", such as "en_GB-vctk-medium#p254".
 Only voices whose licenses allow sharing are offered; see the Credits section of the README.
 """
 from __future__ import annotations
@@ -13,7 +14,7 @@ import threading
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional, Set
+from typing import Callable, Optional, Set, Tuple
 
 from .speech_planner import Voice
 
@@ -27,14 +28,25 @@ PARTIAL_DOWNLOAD_SUFFIX = ".part"
 DOWNLOAD_CHUNK_BYTES = 256 * 1024
 DOWNLOAD_TIMEOUT_SECONDS = 30
 PROGRESS_STEP_PERCENT = 5
+SPEAKER_SEPARATOR = "#"
+
+
+def split_voice_id(voice_id: str) -> Tuple[str, Optional[str]]:
+    """The model file name, and the reader within it for a file that holds many readers."""
+    model_name, _, speaker = voice_id.partition(SPEAKER_SEPARATOR)
+    return model_name, speaker or None
 
 
 @dataclass(frozen=True)
 class PiperVoiceInfo:
-    model_name: str
+    voice_id: str
     gender: Voice
     name: str
     accent: str
+
+    @property
+    def model_name(self) -> str:
+        return split_voice_id(self.voice_id)[0]
 
     @property
     def description(self) -> str:
@@ -46,6 +58,10 @@ PIPER_VOICES = (
     PiperVoiceInfo("en_US-norman-medium", Voice.MALE, "Norman", "American"),
     PiperVoiceInfo("en_US-john-medium", Voice.MALE, "John", "American"),
     PiperVoiceInfo("en_GB-northern_english_male-medium", Voice.MALE, "Northern English man", "British"),
+    # The deep voices are readers from multi-speaker sets, which also keep a steadier pitch between sentences.
+    PiperVoiceInfo("en_GB-vctk-medium#p254", Voice.MALE, "Deep man p254", "British"),
+    PiperVoiceInfo("en_GB-vctk-medium#p237", Voice.MALE, "Deep man p237", "British"),
+    PiperVoiceInfo("en_GB-aru-medium#02", Voice.MALE, "Deep man ARU 02", "British"),
     PiperVoiceInfo("en_US-kristin-medium", Voice.FEMALE, "Kristin", "American"),
     PiperVoiceInfo("en_US-ljspeech-medium", Voice.FEMALE, "Linda", "American"),
     PiperVoiceInfo("en_GB-alba-medium", Voice.FEMALE, "Alba", "Scottish"),
@@ -57,9 +73,9 @@ def piper_voices_for(gender: Voice):
     return [voice_info for voice_info in PIPER_VOICES if voice_info.gender == gender]
 
 
-def describe_piper_voice(model_name: str) -> str:
-    voice_info = next((info for info in PIPER_VOICES if info.model_name == model_name), None)
-    return voice_info.description if voice_info is not None else model_name
+def describe_piper_voice(voice_id: str) -> str:
+    voice_info = next((info for info in PIPER_VOICES if info.voice_id == voice_id), None)
+    return voice_info.description if voice_info is not None else voice_id
 
 
 def get_piper_voice_directory() -> Path:

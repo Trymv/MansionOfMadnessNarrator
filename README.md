@@ -139,13 +139,15 @@ python -m venv .venv
   arriving.
 - **Piper voices (offline, fast)** run on your own computer with [Piper](https://github.com/OHF-Voice/piper1-gpl),
   so they work without internet and start speaking in about 0.1 s (the online voices take about 0.9 s). They sound
-  a little flatter than the online voices. There are four men (Joe, Norman, John, and a Northern English man) and
-  four women (Kristin, Linda, Alba and Cori). Each voice is downloaded once, about 60 MB, the first time it is
+  a little flatter than the online voices. There are seven men (Joe, Norman, John, a Northern English man, and
+  three deep British voices: p254, p237 and ARU 02) and four women (Kristin, Linda, Alba and Cori). The three deep
+  voices also keep the steadiest pitch from one sentence to the next. Each voice is downloaded once, 60-75 MB, the
+  first time it is
   chosen; the status line shows the progress, and the online voice reads until the download is done. Voices are
   kept in `%LOCALAPPDATA%\mom-narrator\voices` on Windows and `~/.local/share/mom-narrator/voices` on Linux, so
   updating the app keeps them. The speed setting works for them; depth does not. Every sentence is set to the
   same loudness, close to the online voices'. Piper picks the pitch from the words, so some voices sound
-  higher or lower from one sentence to the next; Joe and Kristin vary the least.
+  higher or lower from one sentence to the next; the deep voices, Joe and Kristin vary the least.
 - **System voices (offline)** uses the voices installed on your computer: Windows speech voices, or eSpeak NG on Linux.
   If the online voices fail, the app switches to these automatically for a minute.
 
@@ -259,6 +261,8 @@ They were made from these recordings:
 | Linda | [The LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/) | Public domain |
 | Alba | [University of Edinburgh DataShare 10283/3270](https://datashare.ed.ac.uk/handle/10283/3270) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Cori | [Hi-Fi Multi-Speaker English TTS Dataset, NVIDIA (OpenSLR 109)](https://www.openslr.org/109/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Deep man p254, Deep man p237 | [CSTR VCTK Corpus 0.92, University of Edinburgh](https://datashare.ed.ac.uk/handle/10283/3443) (speakers p254 and p237) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| Deep man ARU 02 | [ARU Speech Corpus, Acoustics Research Unit, University of Liverpool](https://www.liverpool.ac.uk/architecture/research/acoustics-research-unit/speech-corpus/) (speaker 02) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 This is an unofficial fan-made helper. It is not affiliated with or endorsed by Fantasy Flight Games, the
 publisher of Mansions of Madness. The small skill-icon images in `assets/icons` are cut from the game's

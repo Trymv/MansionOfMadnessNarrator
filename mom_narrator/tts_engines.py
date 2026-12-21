@@ -23,7 +23,7 @@ from xml.sax.saxutils import escape
 import numpy as np
 
 from .audio_stream import MP3_FORMAT, WAV_FORMAT, GrowingAudio
-from .piper_voices import VoiceDownloader, describe_piper_voice, model_path
+from .piper_voices import VoiceDownloader, describe_piper_voice, model_path, split_voice_id
 from .settings import TTS_ENGINE_PIPER, TTS_ENGINE_SYSTEM, Settings
 from .speech_planner import Voice
 
@@ -245,6 +245,17 @@ def level_to_steady_loudness(samples: np.ndarray) -> np.ndarray:
     return np.clip(samples.astype(np.float64) * gain, -32768, 32767).astype(np.int16)
 
 
+def _speaker_number(piper_voice, voice_id: str) -> Optional[int]:
+    """Piper's number for the chosen reader in a file of many readers; None for a file with one reader."""
+    speaker = split_voice_id(voice_id)[1]
+    if speaker is None:
+        return None
+    speaker_numbers = piper_voice.config.speaker_id_map
+    if speaker not in speaker_numbers:
+        raise RuntimeError(f"The Piper voice file has no reader {speaker}")
+    return speaker_numbers[speaker]
+
+
 class PiperVoiceNotReadyError(RuntimeError):
     """The chosen Piper voice is still downloading (or could not be downloaded)."""
 
@@ -279,26 +290,29 @@ class PiperTextToSpeech:
         self._lock = threading.Lock()
         self._loaded_voices: Dict[str, object] = {}
 
-    def chosen_model_name(self, voice: Voice) -> str:
+    def chosen_voice_id(self, voice: Voice) -> str:
         return self._settings.piper_female_voice if voice == Voice.FEMALE else self._settings.piper_male_voice
 
-    def load_voice(self, model_name: str):
-        """Loading takes about a second, so each voice is loaded once and kept."""
+    def load_voice(self, voice_id: str):
+        """Loading takes about a second, so each voice file is loaded once and kept (readers in one file share it)."""
+        model_name = split_voice_id(voice_id)[0]
         with self._lock:
             if model_name not in self._loaded_voices:
                 if not self._downloader.is_downloaded(model_name):
                     self._downloader.ensure_downloaded_in_background(model_name)
-                    raise PiperVoiceNotReadyError(f"{describe_piper_voice(model_name)} is not downloaded yet")
+                    raise PiperVoiceNotReadyError(f"{describe_piper_voice(voice_id)} is not downloaded yet")
                 piper_voice_class = _import_piper_voice_class()
                 self._loaded_voices[model_name] = piper_voice_class.load(
                     str(model_path(self._downloader.voice_directory, model_name)))
             return self._loaded_voices[model_name]
 
     def synthesize(self, text: str, voice: Voice) -> bytes:
-        piper_voice = self.load_voice(self.chosen_model_name(voice))
+        voice_id = self.chosen_voice_id(voice)
+        piper_voice = self.load_voice(voice_id)
         # Piper's own volume boost is per sentence and makes the loudness jump; level_to_steady_loudness
         # sets every sentence to the same loudness instead.
         synthesis_config = _import_synthesis_config_class()(
+            speaker_id=_speaker_number(piper_voice, voice_id),
             length_scale=speech_rate_to_length_scale(self._settings.speech_rate_percent), normalize_audio=False)
         chunks = list(piper_voice.synthesize(spell_out_dotted_initials(text), syn_config=synthesis_config))
         if not chunks:

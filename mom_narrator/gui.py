@@ -410,7 +410,7 @@ class NarratorWindow:
             widget.destroy()
         parent = self._engine_voices_frame
         if self._settings.tts_engine == TTS_ENGINE_PIPER:
-            ttk.Label(parent, text="Piper voices run on this computer. Each downloads once (about 60 MB) the "
+            ttk.Label(parent, text="Piper voices run on this computer. Each downloads once (60-75 MB) the "
                                    "first time it is chosen; the online voice reads until then.",
                       foreground="gray", wraplength=500).pack(anchor=tk.W, pady=(6, 0))
             self._add_piper_voice_picker(parent, Voice.MALE)
@@ -426,8 +426,8 @@ class NarratorWindow:
     def _add_piper_voice_picker(self, parent: ttk.Frame, voice: Voice) -> None:
         is_female = voice == Voice.FEMALE
         setting_name = "piper_female_voice" if is_female else "piper_male_voice"
-        voices_by_description = {info.description: info.model_name for info in piper_voices_for(voice)}
-        descriptions_by_voice = {model_name: description for description, model_name in voices_by_description.items()}
+        voices_by_description = {info.description: info.voice_id for info in piper_voices_for(voice)}
+        descriptions_by_voice = {voice_id: description for description, voice_id in voices_by_description.items()}
         current_voice = getattr(self._settings, setting_name)
         row = ttk.Frame(parent)
         row.pack(fill=tk.X, pady=(6, 0))
