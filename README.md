@@ -194,6 +194,9 @@ python -m pip install -r requirements-dev.txt
 python -m pytest tests
 ```
 
+The app icon (a crow singing on a boombox under a full moon) is drawn in code by `tools/make_app_icon.py`,
+which writes `assets/app_icon.png` and `assets/app_icon.ico`.
+
 | Module | Job |
 | --- | --- |
 | `mom_narrator/app.py` | Wires everything together. |

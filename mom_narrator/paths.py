@@ -14,4 +14,7 @@ def _find_project_root() -> Path:
 
 
 PROJECT_ROOT = _find_project_root()
+# Skill icon templates to find on screen; not the app's own icon.
 ICON_DIRECTORY = PROJECT_ROOT / "assets" / "icons"
+APP_ICON_PNG = PROJECT_ROOT / "assets" / "app_icon.png"
+APP_ICON_ICO = PROJECT_ROOT / "assets" / "app_icon.ico"

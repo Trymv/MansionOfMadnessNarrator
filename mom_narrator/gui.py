@@ -14,6 +14,7 @@ from typing import Callable, Optional
 
 from .hotkeys import describe_hotkey
 from .key_dialog import KeyDialog
+from .paths import APP_ICON_ICO, APP_ICON_PNG
 from .settings import (
     FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, HotkeySettings, Settings, assign_hotkey, describe_voice,
     reset_hotkeys_to_defaults, reset_to_defaults,
@@ -91,10 +92,22 @@ class NarratorWindow:
         # Tkinter prints errors in button and slider handlers to the console, which pythonw does not have.
         self.root.report_callback_exception = lambda *error: LOGGER.error("Error in the window", exc_info=error)
         self.root.title(WINDOW_TITLE)
+        self._set_window_icon()
         self.root.minsize(480, 640)
         self._status_text = tk.StringVar(value="Starting...")
         self._build_widgets()
         self.root.after(QUEUE_POLL_MILLISECONDS, self._process_queued_messages)
+
+    def _set_window_icon(self) -> None:
+        try:
+            if sys.platform == "win32":
+                # The .ico holds small sizes drawn for the title bar; Windows picks the sharpest one.
+                self.root.iconbitmap(default=str(APP_ICON_ICO))
+            else:
+                self._icon_image = tk.PhotoImage(file=str(APP_ICON_PNG))
+                self.root.iconphoto(True, self._icon_image)
+        except tk.TclError as error:
+            LOGGER.info("Could not set the window icon: %s", error)
 
     @property
     def log_handler(self) -> logging.Handler:

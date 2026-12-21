@@ -61,6 +61,21 @@ def record_native_crashes(settings_directory: Path) -> None:
     faulthandler.enable(_crash_log_file, all_threads=True)
 
 
+# Without its own ID, Windows groups the app under pythonw.exe and shows Python's icon in the taskbar.
+WINDOWS_APP_ID = "MoMNarrator.App"
+
+
+def use_own_taskbar_icon() -> None:
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(WINDOWS_APP_ID)
+    except (AttributeError, OSError):
+        LOGGER.info("Could not set the taskbar icon ID")
+
+
 def enable_dpi_awareness() -> None:
     """Without this, Windows scales coordinates on high-DPI screens and screenshots miss part of the game."""
     if sys.platform != "win32":
@@ -187,6 +202,7 @@ def build_hotkey_actions(hotkeys: HotkeySettings, controller: ReaderController) 
 
 def run_app(settings_directory: Path) -> None:
     enable_dpi_awareness()
+    use_own_taskbar_icon()
     settings = load_settings(settings_directory)
     save_settings(settings, settings_directory)
 

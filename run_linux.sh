@@ -40,7 +40,7 @@ Name=MoM Narrator
 Comment=Reads Mansions of Madness text aloud
 Exec="$VENV_DIR/bin/python" -m mom_narrator
 Path=$APP_DIR
-Icon=audio-speakers
+Icon=$APP_DIR/assets/app_icon.png
 Terminal=false
 Categories=Game;Utility;
 EOF

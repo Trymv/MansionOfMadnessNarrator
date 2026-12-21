@@ -70,7 +70,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$shortcut.TargetPath = $env:VENV_PYTHONW;" ^
   "$shortcut.Arguments = '-m mom_narrator';" ^
   "$shortcut.WorkingDirectory = $env:APP_DIR;" ^
-  "$shortcut.IconLocation = $env:SystemRoot + '\System32\SndVol.exe,0';" ^
+  "$shortcut.IconLocation = $env:APP_DIR + '\assets\app_icon.ico,0';" ^
   "$shortcut.Description = 'Reads Mansions of Madness text aloud';" ^
   "$shortcut.Save()"
 if errorlevel 1 echo Could not create the desktop shortcut. You can start the app by running this file again.
