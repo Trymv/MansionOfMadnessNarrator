@@ -70,8 +70,8 @@ class _TextPart:
     is_quote: bool
 
 
-OPENING_QUOTES = {'"', "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“"}
-CLOSING_QUOTES = {'"', "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â"}
+OPENING_QUOTES = {'"', "\u201c"}
+CLOSING_QUOTES = {'"', "\u201d"}
 ABBREVIATIONS = {"mr", "mrs", "ms", "dr", "st", "prof", "jr", "sr", "mt", "no", "vs"}
 # A sentence ends after . ! or ?, and after a semicolon, which gets the same pause as a full stop. The
 # semicolon in a skill test such as "(Will; 2)" is not an end. A sentence also ends before a capitalised
@@ -102,6 +102,12 @@ MALE_WORDS = {
     "he", "him", "his", "himself", "man", "men", "boy", "gentleman", "butler", "mr", "sir",
     "father", "brother", "husband", "king", "lord", "uncle", "son", "priest", "monk", "nephew",
 }
+# A short quote that the sentence carries on after, without speech punctuation, is a name or a label, such as
+# a plaque marked "Library" or "W.C.", not someone speaking: it is read as part of the sentence.
+MAXIMUM_LABEL_QUOTE_WORDS = 3
+SPEECH_ONLY_PUNCTUATION = ("!", "?", ",")
+SENTENCE_CONTINUES_PATTERN = re.compile(r"^(?:[a-z]|[.;:,)])")
+NO_SPACE_BEFORE_PATTERN = re.compile(r"^[.;:,!?)]")
 FEMALE_WORDS = {
     "she", "her", "hers", "herself", "woman", "women", "girl", "lady", "mrs", "miss", "ms",
     "maid", "mother", "sister", "wife", "queen", "aunt", "daughter", "madam", "niece", "nun",
@@ -124,8 +130,38 @@ def split_into_quote_parts(text: str) -> List[_TextPart]:
     for part in parts:
         if part.is_quote:
             # OCR sometimes reads an opening quote as "' (quote plus apostrophe).
-            part.text = part.text.lstrip("'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¹Ã…â€œ ")
-    return [part for part in parts if part.text]
+            part.text = part.text.lstrip("'\u2018 ")
+    return _merge_label_quotes([part for part in parts if part.text])
+
+
+def is_label_quote(quote_text: str, text_after: str) -> bool:
+    is_short = len(quote_text.split()) <= MAXIMUM_LABEL_QUOTE_WORDS
+    has_speech_punctuation = any(mark in quote_text for mark in SPEECH_ONLY_PUNCTUATION)
+    return is_short and not has_speech_punctuation and SENTENCE_CONTINUES_PATTERN.match(text_after) is not None
+
+
+def _join_narration(text: str, piece: str) -> str:
+    if not text:
+        return piece
+    separator = "" if NO_SPACE_BEFORE_PATTERN.match(piece) else " "
+    return text + separator + piece
+
+
+def _merge_label_quotes(parts: List[_TextPart]) -> List[_TextPart]:
+    """Puts label quotes back into the narration around them, with their quote marks."""
+    merged: List[_TextPart] = []
+    for index, part in enumerate(parts):
+        text_after = parts[index + 1].text if index + 1 < len(parts) else ""
+        is_label = part.is_quote and is_label_quote(part.text, text_after)
+        if part.is_quote and not is_label:
+            merged.append(part)
+        else:
+            piece = f'"{part.text}"' if is_label else part.text
+            if merged and not merged[-1].is_quote:
+                merged[-1].text = _join_narration(merged[-1].text, piece)
+            else:
+                merged.append(_TextPart(piece, is_quote=False))
+    return merged
 
 
 def _ends_with_abbreviation(sentence: str) -> bool:
@@ -289,7 +325,7 @@ def plan_button_segments(button_labels: List[str], ignored_button_labels: Iterab
     ignored_labels = {normalize_button_label(label) for label in ignored_button_labels}
     segments = []
     for label in button_labels:
-        spoken_label = label.strip().strip('"ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â').strip()
+        spoken_label = label.strip().strip('"\u201c\u201d').strip()
         if normalize_button_label(label) not in ignored_labels and _has_words(spoken_label):
             segments.append(SpeechSegment(spoken_label, Speaker.CHOICE, pause_seconds))
     return segments

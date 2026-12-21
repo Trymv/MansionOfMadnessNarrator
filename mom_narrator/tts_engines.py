@@ -20,6 +20,8 @@ import wave
 from typing import Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape
 
+import numpy as np
+
 from .audio_stream import MP3_FORMAT, WAV_FORMAT, GrowingAudio
 from .piper_voices import VoiceDownloader, describe_piper_voice, model_path
 from .settings import TTS_ENGINE_PIPER, TTS_ENGINE_SYSTEM, Settings
@@ -215,6 +217,34 @@ class CommandLineTextToSpeech:
         return _read_and_delete_file(wave_path)
 
 
+# Piper makes some sentences louder than others, which sounds like the voice changing between sentences.
+# Every sentence is set to this loudness instead (about that of the online voices), measured over the
+# samples louder than SPEECH_LEVEL, so the pauses do not count.
+PIPER_TARGET_LOUDNESS_DB = -17.0
+PIPER_PEAK_LIMIT = 0.9 * 32767
+SPEECH_LEVEL = 300
+MAXIMUM_PIPER_GAIN = 4.0
+# Piper ends a sentence at every full stop, so initials such as "W.C." or "H.P." get a pause in the middle
+# of a sentence. Spelled "W C" they are read letter by letter without one.
+DOTTED_INITIALS_PATTERN = re.compile(r"\b(?:[A-Z]\.){2,}")
+
+
+def spell_out_dotted_initials(text: str) -> str:
+    return DOTTED_INITIALS_PATTERN.sub(lambda match: " ".join(match.group(0).replace(".", "")), text)
+
+
+def level_to_steady_loudness(samples: np.ndarray) -> np.ndarray:
+    """Scales a sentence to PIPER_TARGET_LOUDNESS_DB without letting its loudest sample clip."""
+    speech = samples[np.abs(samples) > SPEECH_LEVEL].astype(np.float64)
+    if speech.size == 0:
+        return samples
+    current_loudness = np.sqrt(np.mean(speech ** 2))
+    target_loudness = 32768 * 10 ** (PIPER_TARGET_LOUDNESS_DB / 20)
+    peak = float(np.abs(samples).max())
+    gain = min(target_loudness / current_loudness, PIPER_PEAK_LIMIT / peak, MAXIMUM_PIPER_GAIN)
+    return np.clip(samples.astype(np.float64) * gain, -32768, 32767).astype(np.int16)
+
+
 class PiperVoiceNotReadyError(RuntimeError):
     """The chosen Piper voice is still downloading (or could not be downloaded)."""
 
@@ -266,20 +296,20 @@ class PiperTextToSpeech:
 
     def synthesize(self, text: str, voice: Voice) -> bytes:
         piper_voice = self.load_voice(self.chosen_model_name(voice))
+        # Piper's own volume boost is per sentence and makes the loudness jump; level_to_steady_loudness
+        # sets every sentence to the same loudness instead.
         synthesis_config = _import_synthesis_config_class()(
-            length_scale=speech_rate_to_length_scale(self._settings.speech_rate_percent))
+            length_scale=speech_rate_to_length_scale(self._settings.speech_rate_percent), normalize_audio=False)
+        chunks = list(piper_voice.synthesize(spell_out_dotted_initials(text), syn_config=synthesis_config))
+        if not chunks:
+            raise RuntimeError("Piper returned no audio")
+        samples = np.concatenate([np.frombuffer(chunk.audio_int16_bytes, dtype=np.int16) for chunk in chunks])
         wave_buffer = io.BytesIO()
         with wave.open(wave_buffer, "wb") as wave_file:
-            is_format_set = False
-            for chunk in piper_voice.synthesize(text, syn_config=synthesis_config):
-                if not is_format_set:
-                    wave_file.setframerate(chunk.sample_rate)
-                    wave_file.setsampwidth(chunk.sample_width)
-                    wave_file.setnchannels(chunk.sample_channels)
-                    is_format_set = True
-                wave_file.writeframes(chunk.audio_int16_bytes)
-            if not is_format_set:
-                raise RuntimeError("Piper returned no audio")
+            wave_file.setframerate(chunks[0].sample_rate)
+            wave_file.setsampwidth(chunks[0].sample_width)
+            wave_file.setnchannels(chunks[0].sample_channels)
+            wave_file.writeframes(level_to_steady_loudness(samples).tobytes())
         return wave_buffer.getvalue()
 
 

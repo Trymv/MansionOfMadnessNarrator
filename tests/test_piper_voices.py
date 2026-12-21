@@ -2,6 +2,7 @@
 import io
 import time
 
+import numpy as np
 import pytest
 
 from mom_narrator.audio_stream import GrowingAudio
@@ -13,7 +14,8 @@ from mom_narrator.settings import (
 )
 from mom_narrator.speech_planner import Voice
 from mom_narrator.tts_engines import (
-    PiperTextToSpeech, PiperVoiceNotReadyError, TextToSpeech, speech_rate_to_length_scale,
+    PiperTextToSpeech, PiperVoiceNotReadyError, TextToSpeech, level_to_steady_loudness,
+    speech_rate_to_length_scale, spell_out_dotted_initials,
 )
 
 MODEL_BYTES = b"model" * 1000
@@ -136,3 +138,26 @@ def test_a_voice_that_is_not_downloaded_starts_downloading_and_is_not_ready(tmp_
     while not is_voice_downloaded(tmp_path, DEFAULT_PIPER_FEMALE_VOICE) and time.monotonic() < deadline:
         time.sleep(0.01)
     assert is_voice_downloaded(tmp_path, DEFAULT_PIPER_FEMALE_VOICE)
+
+
+def test_initials_are_read_letter_by_letter_without_a_full_stop():
+    assert spell_out_dotted_initials('A plaque marked "W.C." by H.P. Lovecraft. Mr. Smith.') == (
+        'A plaque marked "W C" by H P Lovecraft. Mr. Smith.')
+
+
+def loudness_db(samples):
+    speech = samples[np.abs(samples) > 300].astype(np.float64)
+    return 20 * np.log10(np.sqrt(np.mean(speech ** 2)) / 32768)
+
+
+def test_quiet_and_loud_sentences_end_up_equally_loud_without_clipping():
+    time_axis = np.linspace(0, 1, 22050)
+    quiet = (np.sin(2 * np.pi * 150 * time_axis) * 2000).astype(np.int16)
+    loud = (np.sin(2 * np.pi * 150 * time_axis) * 9000).astype(np.int16)
+    levels = [loudness_db(level_to_steady_loudness(samples)) for samples in (quiet, loud)]
+    assert abs(levels[0] - levels[1]) < 0.5
+    spiky = loud.copy()
+    spiky[100] = 32000
+    assert np.abs(level_to_steady_loudness(spiky).astype(np.int32)).max() <= 32767 * 0.9 + 1
+    silence = np.zeros(100, dtype=np.int16)
+    assert np.array_equal(level_to_steady_loudness(silence), silence)

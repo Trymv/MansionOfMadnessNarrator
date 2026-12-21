@@ -43,8 +43,12 @@ MENU_MARKER_LINES = {
     "message log", "current objective", "resume scenario", "save and quit", "end game",
     "set fire", "investigator eliminated", "options", "graphics settings", "new game", "my collection",
     "collection", "quit", "select scenario", "select investigators", "return to main menu",
-    "gain starting items", "difficulty", "duration", "begin scenario",
+    "gain starting items", "difficulty", "duration", "begin scenario", "loading",
 }
+# The author line under a quote on the loading screen before a scenario: "- H.P. Lovecraft, The Shunned House".
+# Its button says "Loading..." until the scenario is ready, then "Begin Scenario".
+QUOTE_AUTHOR_LINE_PATTERN = re.compile("^\\s*[-\u2013\u2014~]\\s*[A-Z]")
+MAXIMUM_QUOTE_AUTHOR_LINE_WORDS = 8
 # The start of a dialog text that is a menu question rather than story.
 MENU_TEXT_STARTS = (
     "what type of weapon will you attack with", "save progress and quit game", "are you sure you want",
@@ -63,11 +67,18 @@ def is_same_text(first_text: str, second_text: str) -> bool:
     return difflib.SequenceMatcher(None, first_text, second_text).ratio() >= SAME_TEXT_MINIMUM_SIMILARITY
 
 
+def is_quote_author_line(line: str) -> bool:
+    is_short = len(line.split()) <= MAXIMUM_QUOTE_AUTHOR_LINE_WORDS
+    return is_short and QUOTE_AUTHOR_LINE_PATTERN.match(line) is not None
+
+
 def is_game_menu(screen_text: ScreenText) -> bool:
-    normalized_lines = {normalize_text(line) for line in screen_text.all_lines + screen_text.button_labels}
+    all_lines = screen_text.all_lines + screen_text.button_labels
+    normalized_lines = {normalize_text(line) for line in all_lines}
     has_menu_marker_line = not normalized_lines.isdisjoint(MENU_MARKER_LINES)
     is_menu_text = normalize_text(screen_text.main_text).startswith(MENU_TEXT_STARTS)
-    return has_menu_marker_line or is_menu_text or screen_text.is_story_page
+    is_loading_screen_quote = any(is_quote_author_line(line) for line in all_lines)
+    return has_menu_marker_line or is_menu_text or is_loading_screen_quote or screen_text.is_story_page
 
 
 class TextStatus(Enum):

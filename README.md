@@ -58,7 +58,8 @@ Tick **Auto read** in the window (off by default) to have new text read without 
 - Game menus are skipped: the main menu and its screens, Options and Graphics Settings, the Current
   Objective menu, the Message Log, confirmations such as "Save progress and quit game?" or "Set Fire?",
   and "What type of weapon will you attack with?", Select Scenario, Select Investigators, the starting items,
-  "End the Investigator Phase?", and the loading screen quote before a scenario (the one with **Begin Scenario**).
+  "End the Investigator Phase?", and the loading screen quote before a scenario (recognised by its **Loading...**
+  or **Begin Scenario** button, or by the author line under the quote).
   The keys still read all of them.
 - A scenario's introduction or ending page (a page of text beside a picture) is skipped too, because the game
   narrates it itself.
@@ -82,8 +83,9 @@ Tick **Auto read** in the window (off by default) to have new text read without 
   as long as a full stop. The tile-set icon after tile names is recognised and skipped. A bonus after an icon,
   as in "(Lore +1)", is read as "Lore plus 1".
 - A semicolon gets the same pause as a full stop (not the one in a skill test such as "(Will; 2)").
-- **Comma pause** (off by default): a pause at a comma before a short ending of one or two words, as in
-  "The creature lurches to the ground, dead." Commas before longer clauses are left to the voice.
+- Quoted speech is read in the speaker's voice: a man's or a woman's, from the narration around it. A short
+  quoted name or label that the sentence carries on after, such as a plaque marked "Library" or "W.C.", is read
+  as part of the sentence instead.
 
 ## Install and run
 
@@ -140,7 +142,8 @@ python -m venv .venv
   four women (Kristin, Linda, Alba and Cori). Each voice is downloaded once, about 60 MB, the first time it is
   chosen; the status line shows the progress, and the online voice reads until the download is done. Voices are
   kept in `%LOCALAPPDATA%\mom-narrator\voices` on Windows and `~/.local/share/mom-narrator/voices` on Linux, so
-  updating the app keeps them. The speed setting works for them; depth does not.
+  updating the app keeps them. The speed setting works for them; depth does not. Every sentence is set to the
+  same loudness, close to the online voices', so the voice does not seem to change between sentences.
 - **System voices (offline)** uses the voices installed on your computer: Windows speech voices, or eSpeak NG on Linux.
   If the online voices fail, the app switches to these automatically for a minute.
 

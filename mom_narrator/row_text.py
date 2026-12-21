@@ -15,7 +15,7 @@ from .text_layout import PARAGRAPH_BREAK, TextBlock, TextRow, is_row_in_same_par
 
 TOKEN_PATTERN = re.compile(r"\S+")
 JUNK_PREFIX_PATTERN = re.compile(r"^\(*")
-JUNK_SUFFIX_PATTERN = re.compile(r"[);:,.!?\"'Ã¢â‚¬Â]*$")
+JUNK_SUFFIX_PATTERN = re.compile("[);:,.!?\"'\u201d]*$")
 REAL_SINGLE_LETTER_WORDS = {"a", "A", "I"}
 CLOSING_PUNCTUATION = set(";:,.!?)")
 MAXIMUM_JUNK_CAPITALS = 3

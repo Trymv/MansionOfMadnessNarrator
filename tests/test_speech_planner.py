@@ -273,3 +273,22 @@ def test_old_stop_key_s_moves_to_c_but_a_chosen_key_stays():
     assert settings_from_dictionary({"settings_version": 4, "hotkeys": {"stop": "s"}}).hotkeys.stop == "c"
     assert settings_from_dictionary({"settings_version": 4, "hotkeys": {"stop": "x"}}).hotkeys.stop == "x"
     assert Settings().hotkeys.stop == "c"
+
+
+def test_a_quoted_name_or_label_is_read_as_part_of_the_sentence():
+    for text in ('A wood plaque marked "Library" is fastened to the center of the door.',
+                 'A wooden plaque marked "W.C." adorns the door to the hall bathroom.',
+                 'The note is signed "Lilith".',
+                 'A wood plaque marked \u201cLibrary\u201d is fastened to the center of the door.'):
+        segments = plan(text)
+        assert [segment.speaker for segment in segments] == [Speaker.NARRATOR], text
+        assert segments[0].text == text.replace("\u201c", '"').replace("\u201d", '"')
+
+
+def test_short_speech_is_still_spoken_by_the_speaker():
+    for text, speaker in (('The maid looks up. "No!" she gasps.', Speaker.QUOTE_FEMALE),
+                          ('The butler bows. "Wait," he says.', Speaker.QUOTE_MALE),
+                          ('The old man sighs. "Not again." He sits down.', Speaker.QUOTE_MALE),
+                          ('The girl smiles. \u201cHello there.\u201d', Speaker.QUOTE_FEMALE)):
+        segments = plan(text)
+        assert speaker in [segment.speaker for segment in segments], text

@@ -202,3 +202,10 @@ def test_a_dialog_counts_as_closed_after_a_time_not_after_a_number_of_checks():
 
 def test_check_time_setting_is_kept_between_a_tenth_of_a_second_and_one_second():
     assert [clamp_auto_read_check_seconds(seconds) for seconds in (0.0, 0.1, 0.4, 1.0, 5.0)] == [0.1, 0.1, 0.4, 1.0, 1.0]
+
+
+def test_the_loading_screen_quote_is_skipped_before_and_after_it_has_loaded():
+    quote = "From even the greatest of horrors irony is seldom absent."
+    assert is_game_menu(ScreenText(quote, ["Loading..."], [quote, "- H.P. Lovecraft, The Shunned House"]))
+    assert is_game_menu(ScreenText(quote, [], [quote, "\u2013 H.P. Lovecraft"]))
+    assert not is_game_menu(ScreenText("You lose your grip. -1 Health.", [], ["You lose your grip.", "-1 Health."]))
