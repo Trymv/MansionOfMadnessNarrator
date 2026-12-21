@@ -251,6 +251,7 @@ class NarratorWindow:
                                               minimum=0, maximum=100, step=5, value_format="{:d}%"))
         self._add_checkbox(frame, "Read placement", "read_placement")
         self._add_checkbox(frame, "Stop on pass/fail checks", "stop_on_pass_fail_checks")
+        self._add_checkbox(frame, "Auto read: read new text by itself (in the R key's voice)", "auto_read_new_text")
         self._build_auto_voice_choice(frame)
         self._add_checkbox(frame, f"Only react to keys while \"{self._settings.game_window_title}\" is focused",
                            "only_when_game_focused")

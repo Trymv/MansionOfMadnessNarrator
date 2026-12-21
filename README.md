@@ -31,6 +31,22 @@ Untick **Stop on pass/fail checks** in the window to read everything straight th
 By default keys only work while the game window (or the MoM Narrator window) has focus, so typing
 in other programs does not trigger anything. You can turn this off in the window.
 
+### Auto read
+
+Tick **Auto read** in the window (off by default) to have new text read without pressing a key:
+
+- While the game window is in front and nothing is being read, the screen is checked about every 0.75 s.
+- A text is read once it is new and looks the same on two checks in a row, so text that is still appearing is not
+  read half-drawn. It is read in the **R** key's voice, and pass/fail checks still stop and wait for **R**, **F**
+  or **Shift+R**.
+- A text is read only once, also when you read it with a key. The same text is read again only after its dialog
+  has closed.
+- Fewer than 4 words, such as a monster's name, does not count as a dialog.
+- New text waits while something is being read or paused; press **S** to stop and let it read the new text. A new
+  dialog does replace a pass/fail check that was left waiting.
+- The text is only recognised again when the screen changes, or every 3 seconds, so auto read uses little CPU
+  while the screen is still.
+
 ## What gets read
 
 - The main dialog text.
@@ -118,6 +134,7 @@ asking you to confirm (if your keys were changed, restart the app to use the def
 | Setting | Meaning |
 | --- | --- |
 | `hotkeys` | The seven keys: a letter (`"r"`) or a letter with Shift (`"shift+r"`). A letter pressed with Shift only triggers its Shift key. |
+| `auto_read_new_text` | Read new text by itself, without a key press (also in the window). Off by default. |
 | `stop_on_pass_fail_checks` | Wait at pass/fail checks (also in the window). |
 | `auto_narrator_voice` | `"male"` or `"female"`: the **R** key's voice (also in the window). |
 | `edge_female_voice`, `edge_male_voice` | Online voice names (also in the window). Any name from `edge-tts --list-voices` works. |
@@ -167,6 +184,7 @@ python -m pytest tests
 | --- | --- |
 | `mom_narrator/app.py` | Wires everything together. |
 | `hotkeys.py` | Global keys (pynput). |
+| `auto_reader.py` | Auto read: watches the screen and reads new, settled text. |
 | `reader_controller.py` | Read, pause, resume and stop state machine. |
 | `screen_capture.py`, `active_window.py` | Screenshot of the game window. |
 | `ocr_engine.py` | Text recognition with RapidOCR (offline, installed with pip). |

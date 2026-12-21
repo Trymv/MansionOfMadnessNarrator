@@ -87,6 +87,21 @@ class ReaderController:
     def state(self) -> ReaderState:
         return self._state
 
+    @property
+    def is_busy(self) -> bool:
+        """Reading, paused or recognising the screen. Waiting at a pass/fail check does not count."""
+        return self._state in (ReaderState.CAPTURING, ReaderState.READING, ReaderState.PAUSED)
+
+    def read_new_text(self, segments: List[SpeechSegment]) -> None:
+        """Auto read found new text: reads it in the R key's mode. A new dialog replaces a check that was
+        never answered, because the game has moved on."""
+        with self._lock:
+            if self.is_busy or not segments:
+                return
+            self._stop_event.set()
+            self._load_segments(segments)
+            self._start_playback(ReadingMode.AUTO)
+
     def request_reading(self, mode: ReadingMode) -> None:
         with self._lock:
             if self._state == ReaderState.IDLE:

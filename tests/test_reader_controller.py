@@ -217,3 +217,18 @@ def test_shift_r_at_a_check_reads_both_parts_and_what_follows(player):
     wait_until(lambda: controller.state == ReaderState.IDLE)
     assert player.finished == ["intro:male", "pass one:male", "pass two:male", "fail one:male", "flip:male",
                                "choice:male"]
+
+
+def test_auto_read_text_replaces_an_unanswered_check_but_not_a_reading(player):
+    controller = make_controller(segments=make_check_segments())
+    controller.request_reading(ReadingMode.MALE)
+    wait_until(lambda: controller.state == ReaderState.AWAITING_CHECK)
+    assert not controller.is_busy
+    new_segments = [SpeechSegment(text, Speaker.NARRATOR) for text in ("new one", "new two")]
+    controller.read_new_text(new_segments)
+    wait_until(lambda: controller.state == ReaderState.READING)
+    assert controller.is_busy
+    controller.read_new_text([SpeechSegment("ignored", Speaker.NARRATOR)])
+    wait_until(lambda: controller.state == ReaderState.IDLE)
+    assert player.finished[-2:] == ["new one:male", "new two:male"]
+    assert "ignored:male" not in player.started

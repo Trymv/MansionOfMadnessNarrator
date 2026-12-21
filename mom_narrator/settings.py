@@ -93,6 +93,8 @@ class Settings:
     settings_version: int = CURRENT_SETTINGS_VERSION
     read_placement: bool = False
     stop_on_pass_fail_checks: bool = True
+    # Reads new dialog text by itself, in the R key's voice, without a key press.
+    auto_read_new_text: bool = False
     # The R key's voice ("male" or "female") for narration; quotes still follow the speaker's gender.
     auto_narrator_voice: str = "male"
     only_when_game_focused: bool = True

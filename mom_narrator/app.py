@@ -8,14 +8,17 @@ import threading
 from pathlib import Path
 from typing import List, Optional
 
+import numpy as np
+
 from .active_window import get_active_window, is_game_window
+from .auto_reader import AutoReader, NewTextDetector
 from .gui import WINDOW_TITLE, NarratorWindow
 from .hotkeys import HotkeyListener
 from .icon_detector import load_icon_templates
 from .paths import ICON_DIRECTORY
 from .reader_controller import ReaderController
 from .screen_capture import capture_screen
-from .screen_text import ScreenTextReader
+from .screen_text import ScreenText, ScreenTextReader
 from .settings import Settings, get_settings_directory, load_settings, save_settings
 from .single_instance import acquire_single_instance_lock
 from .speech_planner import ReadingMode, SpeechOptions, SpeechSegment, Voice, plan_speech
@@ -73,8 +76,9 @@ def enable_dpi_awareness() -> None:
 class ScreenReadingPipeline:
     """Screenshot -> OCR -> sentences. The OCR models load in the background at startup."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, detector: NewTextDetector) -> None:
         self._settings = settings
+        self._detector = detector
         self._screen_text_reader: Optional[ScreenTextReader] = None
         self._reader_ready = threading.Event()
         threading.Thread(target=self._load_reader, name="load-ocr", daemon=True).start()
@@ -89,12 +93,29 @@ class ScreenReadingPipeline:
         LOGGER.info("Text recognition is ready.")
 
     def capture_segments(self) -> List[SpeechSegment]:
-        self._reader_ready.wait()
+        """For a key press: reads whatever is on screen, and tells auto read that this text was read."""
         active_window = get_active_window()
         game_window = active_window if is_game_window(active_window, self._settings.game_window_title) else None
-        image = capture_screen(game_window, self._settings.monitor_index)
-        screen_text = self._screen_text_reader.read_screen_text(image)
+        screen_text = self.recognize_screen_text(capture_screen(game_window, self._settings.monitor_index))
         LOGGER.info("Found text: %s | buttons: %s", screen_text.main_text, screen_text.button_labels)
+        self._detector.mark_as_read(screen_text.main_text)
+        return self.plan_segments(screen_text)
+
+    def capture_game_image(self) -> Optional[np.ndarray]:
+        """For auto read: a screenshot only while the game is in front, so other programs are never read.
+        Where the window in front cannot be found out (None), the screen is read anyway."""
+        if not self._reader_ready.is_set():
+            return None
+        active_window = get_active_window()
+        if active_window is not None and not is_game_window(active_window, self._settings.game_window_title):
+            return None
+        return capture_screen(active_window, self._settings.monitor_index)
+
+    def recognize_screen_text(self, image: np.ndarray) -> ScreenText:
+        self._reader_ready.wait()
+        return self._screen_text_reader.read_screen_text(image)
+
+    def plan_segments(self, screen_text: ScreenText) -> List[SpeechSegment]:
         return plan_speech(screen_text, SpeechOptions(
             should_read_placement=self._settings.read_placement,
             ignored_button_labels=self._settings.ignored_button_labels,
@@ -157,7 +178,8 @@ def run_app(settings_directory: Path) -> None:
 
     window = NarratorWindow(settings, settings_directory, on_settings_changed=lambda: save_settings(settings, settings_directory))
     logging.getLogger("mom_narrator.reader_controller").addHandler(window.log_handler)
-    pipeline = ScreenReadingPipeline(settings)
+    new_text_detector = NewTextDetector()
+    pipeline = ScreenReadingPipeline(settings, new_text_detector)
     controller = ReaderController(
         pipeline.capture_segments, TextToSpeech(settings).synthesize_into, window.show_status,
         get_auto_narrator_voice=lambda: Voice.FEMALE if settings.auto_narrator_voice == Voice.FEMALE.value else Voice.MALE,
@@ -178,11 +200,18 @@ def run_app(settings_directory: Path) -> None:
         build_key_filter(settings, window),
     )
     hotkey_listener.start()
+    auto_reader = AutoReader(
+        is_enabled=lambda: settings.auto_read_new_text, is_reader_busy=lambda: controller.is_busy,
+        capture_game_image=pipeline.capture_game_image, recognize_screen_text=pipeline.recognize_screen_text,
+        plan_segments=pipeline.plan_segments, read_new_text=controller.read_new_text, detector=new_text_detector,
+    )
+    auto_reader.start()
     window.show_status("Ready")
     LOGGER.info("Settings file: %s", settings_directory / "settings.json")
 
     def shut_down() -> None:
         hotkey_listener.stop()
+        auto_reader.stop()
         controller.shutdown()
 
     window.run(on_close=shut_down)
