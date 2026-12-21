@@ -35,7 +35,8 @@ Untick **Stop on pass/fail checks** in the window to read everything straight th
 To change a key, click it in the **Keys** list in the window, press the new key and click **OK** (or
 **Cancel** to keep the old one). A key can be a letter, a digit, or Shift and a letter. If the new key is
 already used for something else, the two swap. The change works at once. **Restore default keys** puts
-all keys back.
+all keys back. Click the **Keys** heading to fold the list up to one line (and again to open it); the
+window remembers which.
 
 By default keys only work while the game window (or the MoM Narrator window) has focus, so typing
 in other programs does not trigger anything. You can turn this off in the window.
@@ -143,7 +144,8 @@ python -m venv .venv
   chosen; the status line shows the progress, and the online voice reads until the download is done. Voices are
   kept in `%LOCALAPPDATA%\mom-narrator\voices` on Windows and `~/.local/share/mom-narrator/voices` on Linux, so
   updating the app keeps them. The speed setting works for them; depth does not. Every sentence is set to the
-  same loudness, close to the online voices', so the voice does not seem to change between sentences.
+  same loudness, close to the online voices', and moved to the voice's usual pitch: Piper picks the pitch from
+  the words, and one sentence could come out several notes lower than the next, like a different person.
 - **System voices (offline)** uses the voices installed on your computer: Windows speech voices, or eSpeak NG on Linux.
   If the online voices fail, the app switches to these automatically for a minute.
 
@@ -180,6 +182,7 @@ default after asking you to confirm; the keys have their own **Restore default k
 | `sentence_pause_seconds` | Change to the pause between sentences (also in the window). 0 is the voice's own pause, above 0 adds silence, below 0 (down to -1) trims the silence the voice leaves between sentences. |
 | `system_female_voice`, `system_male_voice` | Part of an offline voice's name, such as `Zira` or `George`. Empty picks one automatically. |
 | `game_window_title` | Part of the game's window title, used to find the game window. |
+| `is_keys_list_shown` | `false` when the Keys list is folded up to one line. |
 | `monitor_index` | Which monitor to read when the game window is not found (1 is the main monitor). |
 | `button_pause_seconds` | Pause before each conversation choice. |
 | `ignored_button_labels` | Button labels that are never read. |
@@ -234,6 +237,7 @@ which writes `assets/app_icon.png` and `assets/app_icon.ico`.
 | `speech_planner.py` | Sentences and comma clauses, placement filter, conversation choices, and who speaks quotes. |
 | `tts_engines.py`, `audio_stream.py`, `audio_player.py` | Speech synthesis and playback, streamed as it arrives. |
 | `piper_voices.py` | The Piper voices offered, and downloading them the first time. |
+| `pitch_leveler.py` | Moves each Piper sentence to the voice's usual pitch (TD-PSOLA, numpy only). |
 | `silence_trimmer.py` | Shortens the silence between sentences. |
 | `gui.py`, `single_instance.py` | The window; only one copy of the app runs at a time. |
 

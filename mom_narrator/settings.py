@@ -133,6 +133,8 @@ class Settings:
     sentence_pause_seconds: float = 0.0
     button_pause_seconds: float = 0.5
     monitor_index: int = 1
+    # False when the Keys list in the window is folded up to one line.
+    is_keys_list_shown: bool = True
     ignored_button_labels: List[str] = field(default_factory=lambda: list(DEFAULT_IGNORED_BUTTON_LABELS))
     hotkeys: HotkeySettings = field(default_factory=HotkeySettings)
 

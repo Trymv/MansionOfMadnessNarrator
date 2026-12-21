@@ -44,6 +44,13 @@ KEY_ACTION_DESCRIPTIONS = {
     "pause": "Pause / resume",
     "stop": "Stop",
 }
+# Shown after each key when the Keys list is folded up: "G woman, B man, ...".
+KEY_SHORT_NAMES = {
+    "read_female": "woman", "read_male": "man", "read_auto": "auto", "read_fail": "fail",
+    "read_both_check_parts": "both", "pause": "pause", "stop": "stop",
+}
+FOLDED_ARROW = "\u25b6"
+UNFOLDED_ARROW = "\u25bc"
 ENGINE_CHOICES = (("Natural (online)", TTS_ENGINE_ONLINE), ("Piper (offline, fast)", TTS_ENGINE_PIPER),
                   ("System (offline)", TTS_ENGINE_SYSTEM))
 PREVIEW_SENTENCE = (
@@ -212,9 +219,38 @@ class NarratorWindow:
         KeyDialog(self.root, action_name, KEY_ACTION_DESCRIPTIONS, self._settings.hotkeys,
                   on_chosen=apply_key, on_closed=stop_choosing)
 
+    def _toggle_keys_list(self, _event: Optional[tk.Event] = None) -> None:
+        self._settings.is_keys_list_shown = not self._settings.is_keys_list_shown
+        self._save_and_rebuild_settings_widgets()
+
+    def _build_keys_heading(self, parent: ttk.Frame) -> ttk.Label:
+        """The Keys frame's title, which folds the list up or opens it when clicked."""
+        if self._settings.is_keys_list_shown:
+            heading_text = f"{UNFOLDED_ARROW} Keys (click a key to change it)"
+        else:
+            heading_text = f"{FOLDED_ARROW} Keys (click to show)"
+        heading = ttk.Label(parent, text=heading_text, cursor="hand2")
+        heading.bind("<Button-1>", self._toggle_keys_list)
+        return heading
+
     def _build_hotkey_list(self, parent: ttk.Frame) -> None:
-        frame = ttk.LabelFrame(parent, text="Keys (click a key to change it)", padding=8)
+        frame = ttk.LabelFrame(parent, labelwidget=self._build_keys_heading(parent), padding=8)
         frame.pack(fill=tk.X, pady=(10, 0))
+        if self._settings.is_keys_list_shown:
+            self._build_hotkey_rows(frame)
+        else:
+            self._build_folded_hotkey_summary(frame)
+
+    def _build_folded_hotkey_summary(self, frame: ttk.LabelFrame) -> None:
+        summary = ", ".join(
+            f"{describe_hotkey(getattr(self._settings.hotkeys, action_name))} {short_name}"
+            for action_name, short_name in KEY_SHORT_NAMES.items()
+        )
+        summary_label = ttk.Label(frame, text=summary, foreground="gray", cursor="hand2")
+        summary_label.pack(anchor=tk.W)
+        summary_label.bind("<Button-1>", self._toggle_keys_list)
+
+    def _build_hotkey_rows(self, frame: ttk.LabelFrame) -> None:
         for row_index, (action_name, description) in enumerate(KEY_ACTION_DESCRIPTIONS.items()):
             key = describe_hotkey(getattr(self._settings.hotkeys, action_name))
             ttk.Button(frame, text=key, width=KEY_BUTTON_WIDTH,

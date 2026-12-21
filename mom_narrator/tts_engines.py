@@ -23,7 +23,8 @@ from xml.sax.saxutils import escape
 import numpy as np
 
 from .audio_stream import MP3_FORMAT, WAV_FORMAT, GrowingAudio
-from .piper_voices import VoiceDownloader, describe_piper_voice, model_path
+from .piper_voices import VoiceDownloader, describe_piper_voice, model_path, usual_pitch_of
+from .pitch_leveler import level_pitch
 from .settings import TTS_ENGINE_PIPER, TTS_ENGINE_SYSTEM, Settings
 from .speech_planner import Voice
 
@@ -295,15 +296,17 @@ class PiperTextToSpeech:
             return self._loaded_voices[model_name]
 
     def synthesize(self, text: str, voice: Voice) -> bytes:
-        piper_voice = self.load_voice(self.chosen_model_name(voice))
+        model_name = self.chosen_model_name(voice)
+        piper_voice = self.load_voice(model_name)
         # Piper's own volume boost is per sentence and makes the loudness jump; level_to_steady_loudness
-        # sets every sentence to the same loudness instead.
+        # sets every sentence to the same loudness instead, and level_pitch to the same pitch.
         synthesis_config = _import_synthesis_config_class()(
             length_scale=speech_rate_to_length_scale(self._settings.speech_rate_percent), normalize_audio=False)
         chunks = list(piper_voice.synthesize(spell_out_dotted_initials(text), syn_config=synthesis_config))
         if not chunks:
             raise RuntimeError("Piper returned no audio")
         samples = np.concatenate([np.frombuffer(chunk.audio_int16_bytes, dtype=np.int16) for chunk in chunks])
+        samples = level_pitch(samples, chunks[0].sample_rate, usual_pitch_of(model_name))
         wave_buffer = io.BytesIO()
         with wave.open(wave_buffer, "wb") as wave_file:
             wave_file.setframerate(chunks[0].sample_rate)
