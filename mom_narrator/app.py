@@ -10,7 +10,7 @@ from typing import Callable, Dict, List, Optional
 
 import numpy as np
 
-from .active_window import get_active_window, is_game_window
+from .active_window import ActiveWindow, get_active_window, is_game_window
 from .auto_reader import AutoReader, NewTextDetector
 from .gui import WINDOW_TITLE, NarratorWindow
 from .hotkeys import HotkeyListener
@@ -162,6 +162,28 @@ def build_key_filter(settings: Settings, window: NarratorWindow):
     return should_handle_keys
 
 
+def build_auto_read_focus_check(settings: Settings, show_status: Callable[[str], None],
+                                get_window: Callable[[], Optional[ActiveWindow]] = get_active_window):
+    """With "only while the game is focused" on, auto read only looks at the screen while the game is the window in
+    front. Unlike for the keys, the narrator's own window does not count: when the game window is not found the
+    whole screen is read, and that would include this app's list of what was read."""
+    was_game_in_front = True
+
+    def is_game_in_front() -> bool:
+        nonlocal was_game_in_front
+        if not settings.only_when_game_focused:
+            return True
+        active_window = get_window()
+        # Without a way to see the active window (Linux without xdotool), auto read works as before.
+        is_in_front = active_window is None or is_game_window(active_window, settings.game_window_title)
+        if is_in_front != was_game_in_front:
+            show_status("Auto read is back on" if is_in_front else "Auto read paused: the game is not the window in front")
+        was_game_in_front = is_in_front
+        return is_in_front
+
+    return is_game_in_front
+
+
 def show_message_box(title: str, message: str, is_error: bool) -> None:
     """The desktop shortcut starts the app without a console, so messages must appear in a window."""
     import tkinter
@@ -245,8 +267,9 @@ def run_app(settings_directory: Path) -> None:
                                      build_key_filter(settings, window))
     window.on_hotkeys_changed = lambda: hotkey_listener.set_actions(build_hotkey_actions(settings.hotkeys, controller))
     hotkey_listener.start()
+    is_game_in_front = build_auto_read_focus_check(settings, window.show_status)
     auto_reader = AutoReader(
-        is_enabled=lambda: settings.auto_read_new_text, is_reader_busy=lambda: controller.is_busy,
+        is_enabled=lambda: settings.auto_read_new_text and is_game_in_front(), is_reader_busy=lambda: controller.is_busy,
         capture_game_image=pipeline.capture_game_image, recognize_screen_text=pipeline.recognize_screen_text,
         plan_segments=pipeline.plan_segments, read_new_text=controller.read_new_text, detector=new_text_detector,
         prepare_new_text=controller.prepare_audio, get_check_seconds=lambda: settings.auto_read_check_seconds,

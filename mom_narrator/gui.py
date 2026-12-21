@@ -379,7 +379,7 @@ class NarratorWindow:
         ttk.Label(frame, text="Lower finds new text sooner but uses more processor time.",
                   foreground="gray").pack(anchor=tk.W)
         self._build_auto_voice_choice(frame)
-        self._add_checkbox(frame, f"Only react to keys while \"{self._settings.game_window_title}\" is focused",
+        self._add_checkbox(frame, f"Only react to keys and auto read while \"{self._settings.game_window_title}\" is focused",
                            "only_when_game_focused")
         self._add_slider(frame, SliderSetting("Sentence pause", "sentence_pause_seconds",
                                               minimum=-1.0, maximum=2.0, step=0.1, value_format="{:+.1f} s"))

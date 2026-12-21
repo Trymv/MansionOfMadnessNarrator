@@ -39,7 +39,9 @@ all keys back. Click the **Keys** heading to fold the list up to one line (and a
 window remembers which.
 
 By default keys only work while the game window (or the MoM Narrator window) has focus, so typing
-in other programs does not trigger anything. You can turn this off in the window.
+in other programs does not trigger anything. Auto read also pauses while another window is in front (the
+MoM Narrator window included), so it does not read a browser or other programs. You can turn this off in the
+window.
 
 ### Auto read
 
