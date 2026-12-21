@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Iterable, List, Optional
 
+from .number_words import spell_out_years_and_ranges
 from .screen_text import ScreenText
 from .text_corrections import SKILL_NAMES
 from .text_layout import PARAGRAPH_BREAK
@@ -336,7 +337,8 @@ def spell_out_plus_signs(text: str) -> str:
 
 
 def plan_speech(screen_text: ScreenText, options: SpeechOptions) -> List[SpeechSegment]:
-    main_segments = plan_main_text_segments(spell_out_plus_signs(screen_text.main_text), options)
+    spoken_text = spell_out_years_and_ranges(spell_out_plus_signs(screen_text.main_text))
+    main_segments = plan_main_text_segments(spoken_text, options)
     if options.should_stop_on_checks:
         mark_check_parts(main_segments)
     if not is_conversation(screen_text):

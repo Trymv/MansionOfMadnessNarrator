@@ -87,6 +87,8 @@ Tick **Auto read** in the window (off by default) to have new text read without 
 - Skill icons inside the text are read by name, for example "Suffer 2 Damage (Agility negates)", after a pause
   as long as a full stop. The tile-set icon after tile names is recognised and skipped. A bonus after an icon,
   as in "(Lore +1)", is read as "Lore plus 1".
+- Years are read as years and number ranges with "to": "1856-1925" is read "eighteen fifty-six to nineteen
+  twenty-five", and "2-3 spaces" "2 to 3 spaces".
 - A semicolon gets the same pause as a full stop (not the one in a skill test such as "(Will; 2)").
 - Quoted speech is read in the speaker's voice: a man's or a woman's, from the narration around it. A short
   quoted name or label that the sentence carries on after, such as a plaque marked "Library" or "W.C.", is read
@@ -243,6 +245,7 @@ which writes `assets/app_icon.png` and `assets/app_icon.ico`.
 | `speech_planner.py` | Sentences and comma clauses, placement filter, conversation choices, and who speaks quotes. |
 | `tts_engines.py`, `audio_stream.py`, `audio_player.py` | Speech synthesis and playback, streamed as it arrives. |
 | `piper_voices.py` | The Piper voices offered, and downloading them the first time. |
+| `number_words.py` | Years and number ranges written as they are said. |
 | `silence_trimmer.py` | Shortens the silence between sentences. |
 | `gui.py`, `single_instance.py` | The window; only one copy of the app runs at a time. |
 

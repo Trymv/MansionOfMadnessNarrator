@@ -27,6 +27,10 @@ ICON_ZERO_PATTERN = re.compile(r"(;\s*)O(?=\s*\))")
 COUNT_BEFORE_WORD_PATTERN = re.compile(rf"(?<![\w']){ONE_LOOKALIKE}(?=\s+(?i:{COUNTED_WORDS})\b)")
 # "suffer I" -> "suffer 1"
 COUNT_AFTER_VERB_PATTERN = re.compile(rf"\b((?i:{COUNTING_VERBS})\s+){ONE_LOOKALIKE}(?![\w'])")
+# A number with a 1 read as a letter: "1856-i925" -> "1856-1925". Only in a group of three or more characters
+# that holds at least two real digits, so words stay as they are.
+NUMBER_WITH_ONE_LOOKALIKE_PATTERN = re.compile(r"(?<![\w])(?=[\dIil|]*\d[\dIil|]*\d)[\dIil|]{3,}(?![\w])")
+ONE_LOOKALIKE_LETTERS = str.maketrans("Iil|", "1111")
 
 
 # Skill names that the icon detector puts in the text, as in "(Observation)" or "(Will; 2)".
@@ -51,6 +55,7 @@ def fix_misread_numbers(text: str) -> str:
     text = ICON_ONE_PATTERN.sub(r"\g<1>1", text)
     text = ICON_ZERO_PATTERN.sub(r"\g<1>0", text)
     text = COUNT_BEFORE_WORD_PATTERN.sub("1", text)
+    text = NUMBER_WITH_ONE_LOOKALIKE_PATTERN.sub(lambda match: match.group(0).translate(ONE_LOOKALIKE_LETTERS), text)
     return COUNT_AFTER_VERB_PATTERN.sub(r"\g<1>1", text)
 
 
