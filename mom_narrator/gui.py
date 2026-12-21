@@ -15,6 +15,7 @@ from typing import Callable, Optional
 from .hotkeys import describe_hotkey
 from .key_dialog import KeyDialog
 from .paths import APP_ICON_ICO, APP_ICON_PNG
+from .scrollable_frame import ScrollableFrame
 from .settings import (
     FEMALE_VOICE_CHOICES, MALE_VOICE_CHOICES, HotkeySettings, Settings, assign_hotkey, describe_voice,
     reset_hotkeys_to_defaults, reset_to_defaults,
@@ -24,13 +25,18 @@ from .speech_planner import Voice
 WINDOW_TITLE = "MoM Narrator"
 QUEUE_POLL_MILLISECONDS = 100
 MAXIMUM_LOG_LINES = 200
+# Narrow enough for small screens, wide enough that no setting's text is cut off.
+MINIMUM_WINDOW_WIDTH = 540
+MINIMUM_WINDOW_HEIGHT = 240
+# Room left for the taskbar and title bar when the window first opens on a small screen.
+SCREEN_HEIGHT_RESERVED_PIXELS = 140
 SLIDER_LABEL_WIDTH = 14
 KEY_BUTTON_WIDTH = 8
 # In the order shown in the Keys list.
 KEY_ACTION_DESCRIPTIONS = {
     "read_female": "Read with a woman's voice",
     "read_male": "Read with a man's voice",
-    "read_auto": "Read with the voice chosen below (quotes by the speaker's gender); pass part at a check",
+    "read_auto": "Read with the voice chosen below; pass part at a check",
     "read_fail": "Fail part at a pass/fail check",
     "read_both_check_parts": "Both parts at a check (one player passes, another fails)",
     "pause": "Pause / resume",
@@ -93,9 +99,10 @@ class NarratorWindow:
         self.root.report_callback_exception = lambda *error: LOGGER.error("Error in the window", exc_info=error)
         self.root.title(WINDOW_TITLE)
         self._set_window_icon()
-        self.root.minsize(480, 640)
+        self.root.minsize(MINIMUM_WINDOW_WIDTH, MINIMUM_WINDOW_HEIGHT)
         self._status_text = tk.StringVar(value="Starting...")
         self._build_widgets()
+        self._fit_window_to_screen()
         self.root.after(QUEUE_POLL_MILLISECONDS, self._process_queued_messages)
 
     def _set_window_icon(self) -> None:
@@ -126,14 +133,21 @@ class NarratorWindow:
         self.root.mainloop()
 
     def _build_widgets(self) -> None:
-        main_frame = ttk.Frame(self.root, padding=12)
+        # The status stays at the top; everything below it scrolls when the window is too small.
+        ttk.Label(self.root, textvariable=self._status_text, font=("TkDefaultFont", 12, "bold"),
+                  padding=(12, 12, 12, 0)).pack(anchor=tk.W)
+        self._scroll_area = ScrollableFrame(self.root)
+        self._scroll_area.pack(fill=tk.BOTH, expand=True)
+        main_frame = ttk.Frame(self._scroll_area.content, padding=(12, 0, 12, 12))
         main_frame.pack(fill=tk.BOTH, expand=True)
-        ttk.Label(main_frame, textvariable=self._status_text, font=("TkDefaultFont", 12, "bold")).pack(anchor=tk.W)
         # The keys and settings sit in their own frame so a reset can rebuild them with the new values.
         self._settings_frame = ttk.Frame(main_frame)
         self._settings_frame.pack(fill=tk.X)
         self._build_settings_widgets()
         self._build_log(main_frame)
+
+    def _fit_window_to_screen(self) -> None:
+        self._scroll_area.fit_to_content(self.root.winfo_screenheight() - SCREEN_HEIGHT_RESERVED_PIXELS)
 
     def _build_settings_widgets(self) -> None:
         self._build_hotkey_list(self._settings_frame)
@@ -344,7 +358,10 @@ class NarratorWindow:
         frame = ttk.LabelFrame(parent, text="What was read", padding=4)
         frame.pack(fill=tk.BOTH, expand=True, pady=(10, 0))
         self._log_text = tk.Text(frame, height=8, wrap=tk.WORD, state=tk.DISABLED)
-        self._log_text.pack(fill=tk.BOTH, expand=True)
+        log_scrollbar = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=self._log_text.yview)
+        self._log_text.configure(yscrollcommand=log_scrollbar.set)
+        log_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        self._log_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
     def _append_log_line(self, line: str) -> None:
         self._log_text.configure(state=tk.NORMAL)

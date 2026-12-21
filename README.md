@@ -142,7 +142,9 @@ installed, a female voice with a lowered pitch is used for the man's voice.
 
 ## Settings
 
-The window has the common settings. **Reset settings...** puts every setting except the keys back to its
+The window has the common settings. On a small screen it opens no taller than the screen, and a scroll bar
+appears whenever the window is too small to show everything (the mouse wheel scrolls it too; over
+**What was read**, the wheel scrolls that list instead). **Reset settings...** puts every setting except the keys back to its
 default after asking you to confirm; the keys have their own **Restore default keys** button.
 **Open settings folder** opens `settings.json` for the rest (close the app before editing it):
 
@@ -201,6 +203,7 @@ which writes `assets/app_icon.png` and `assets/app_icon.ico`.
 | --- | --- |
 | `mom_narrator/app.py` | Wires everything together. |
 | `hotkeys.py` | Global keys (pynput). |
+| `scrollable_frame.py` | Lets the window's contents scroll when the window is too small. |
 | `key_dialog.py` | The popup that asks for a new key when a key is clicked in the window. |
 | `auto_reader.py` | Auto read: watches the screen and reads new, settled text. |
 | `reader_controller.py` | Read, pause, resume and stop state machine. |
