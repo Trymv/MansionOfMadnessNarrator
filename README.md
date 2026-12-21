@@ -40,8 +40,9 @@ window remembers which.
 
 By default keys only work while the game window (or the MoM Narrator window) has focus, so typing
 in other programs does not trigger anything. Auto read also pauses while another window is in front (the
-MoM Narrator window included), so it does not read a browser or other programs. You can turn this off in the
-window.
+MoM Narrator window included), so it does not read a browser or other programs. The game is recognised by its
+program, `Mansions of Madness.exe`, so a browser tab named after the game does not count. You can turn this off in
+the window.
 
 ### Auto read
 
@@ -186,7 +187,7 @@ default after asking you to confirm; the keys have their own **Restore default k
 | `speech_rate_percent` | Speed, -50 to +50 (also in the window). |
 | `sentence_pause_seconds` | Change to the pause between sentences (also in the window). 0 is the voice's own pause, above 0 adds silence, below 0 (down to -1) trims the silence the voice leaves between sentences. |
 | `system_female_voice`, `system_male_voice` | Part of an offline voice's name, such as `Zira` or `George`. Empty picks one automatically. |
-| `game_window_title` | Part of the game's window title, used to find the game window. |
+| `game_window_title` | Part of the game's window title, used to find the game window when its program cannot be found out (the game is normally recognised by its program, `Mansions of Madness.exe`). |
 | `is_keys_list_shown` | `false` when the Keys list is folded up to one line. |
 | `monitor_index` | Which monitor to read when the game window is not found (1 is the main monitor). |
 | `button_pause_seconds` | Pause before each conversation choice. |

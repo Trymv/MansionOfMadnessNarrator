@@ -1,4 +1,4 @@
-"""Finds the title and position of the window that has keyboard focus.
+"""Finds the title, position and program of the window that has keyboard focus.
 
 Windows uses the Win32 API. Linux (X11) uses the xdotool command when it is installed.
 When the active window cannot be found, None is returned and the app assumes the game is active.
@@ -6,6 +6,7 @@ When the active window cannot be found, None is returned and the app assumes the
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,12 @@ LOGGER = logging.getLogger(__name__)
 
 XDOTOOL_TIMEOUT_SECONDS = 2
 DWM_EXTENDED_FRAME_BOUNDS = 9
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+MAXIMUM_PATH_CHARACTERS = 32768
+# The game's program is "Mansions of Madness.exe" (also under Proton on Linux). Matching the program rather than
+# the window title keeps a browser tab such as "Mansions Of Madness 2E : r/MansionsOfMadness2E" from counting.
+GAME_PROGRAM_NAME = "mansions of madness"
+PATH_SEPARATOR_PATTERN = re.compile(r"[\\/]")
 
 
 @dataclass
@@ -25,6 +32,8 @@ class ActiveWindow:
     top: Optional[int] = None
     width: Optional[int] = None
     height: Optional[int] = None
+    # The file path of the window's program, or None when it could not be found out.
+    program_path: Optional[str] = None
 
     @property
     def has_geometry(self) -> bool:
@@ -62,7 +71,27 @@ def _get_active_window_on_windows() -> Optional[ActiveWindow]:
         top=rectangle.top,
         width=rectangle.right - rectangle.left,
         height=rectangle.bottom - rectangle.top,
+        program_path=_get_windows_program_path(window_handle),
     )
+
+
+def _get_windows_program_path(window_handle) -> Optional[str]:
+    import ctypes
+    from ctypes import wintypes
+
+    process_id = wintypes.DWORD()
+    ctypes.windll.user32.GetWindowThreadProcessId(window_handle, ctypes.byref(process_id))
+    process_handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, process_id.value)
+    if not process_handle:
+        return None
+    try:
+        path_buffer = ctypes.create_unicode_buffer(MAXIMUM_PATH_CHARACTERS)
+        path_length = wintypes.DWORD(MAXIMUM_PATH_CHARACTERS)
+        is_found = ctypes.windll.kernel32.QueryFullProcessImageNameW(
+            process_handle, 0, path_buffer, ctypes.byref(path_length))
+        return path_buffer.value if is_found else None
+    finally:
+        ctypes.windll.kernel32.CloseHandle(process_handle)
 
 
 def _run_xdotool(*arguments: str) -> str:
@@ -82,6 +111,18 @@ def _parse_xdotool_geometry(shell_output: str) -> dict:
     return values
 
 
+def _get_linux_program_path() -> Optional[str]:
+    """The first word of the active window's command line; for a Proton game it is the Windows path of the .exe."""
+    try:
+        process_id = _run_xdotool("getwindowpid")
+        with open(f"/proc/{process_id}/cmdline", "rb") as command_line_file:
+            first_argument = command_line_file.read().split(b"\0")[0]
+    except (subprocess.SubprocessError, OSError) as error:
+        LOGGER.debug("Could not find the active window's program: %s", error)
+        return None
+    return first_argument.decode(errors="replace") or None
+
+
 def _get_active_window_on_linux() -> Optional[ActiveWindow]:
     if shutil.which("xdotool") is None:
         return None
@@ -93,7 +134,7 @@ def _get_active_window_on_linux() -> Optional[ActiveWindow]:
         return None
     return ActiveWindow(
         title=title, left=geometry.get("X"), top=geometry.get("Y"),
-        width=geometry.get("WIDTH"), height=geometry.get("HEIGHT"),
+        width=geometry.get("WIDTH"), height=geometry.get("HEIGHT"), program_path=_get_linux_program_path(),
     )
 
 
@@ -108,5 +149,17 @@ def get_active_window() -> Optional[ActiveWindow]:
     return None
 
 
+def program_name(program_path: str) -> str:
+    """The file name without ".exe", in lower case: "D:\\Games\\Mansions of Madness.exe" -> "mansions of madness"."""
+    file_name = PATH_SEPARATOR_PATTERN.split(program_path)[-1].lower()
+    return file_name[:-len(".exe")] if file_name.endswith(".exe") else file_name
+
+
 def is_game_window(window: Optional[ActiveWindow], game_title_fragment: str) -> bool:
-    return window is not None and game_title_fragment.lower() in window.title.lower()
+    """The game's own program; the window title only counts when the program could not be found out."""
+    if window is None:
+        return False
+    if window.program_path is not None:
+        name = program_name(window.program_path)
+        return GAME_PROGRAM_NAME in name or game_title_fragment.lower() in name
+    return game_title_fragment.lower() in window.title.lower()
