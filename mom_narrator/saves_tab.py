@@ -29,7 +29,7 @@ ARROW_COLUMN_WIDTH = 40
 VERSION_ROW_SEPARATOR = "/"
 # Sets versions apart from the saves in the Name column.
 VERSION_NAME_INDENT = "      "
-COLUMNS = (("in_game", "Used", 50, tk.CENTER), ("name", "Name", 170, tk.W), ("scenario", "Scenario", 170, tk.W),
+COLUMNS = (("in_game", "Used", 50, tk.CENTER), ("name", "Name", 240, tk.W), ("scenario", "Scenario", 150, tk.W),
            ("saved", "Last saved", 130, tk.W))
 
 
@@ -111,9 +111,8 @@ class GameSavesTab(ttk.Frame):
 
     def _add_version_rows(self, entry: GameSaveEntry) -> None:
         for version in entry.versions:
-            round_text = f"Round {version.round_number}" if version.round_number is not None else "Before a restore"
             self._save_list.insert(entry.save_id, tk.END, iid=_version_row_id(entry, version), values=(
-                IN_GAME_MARK if version.is_current and entry.is_in_game else "", VERSION_NAME_INDENT + round_text, "",
+                IN_GAME_MARK if version.is_current and entry.is_in_game else "", VERSION_NAME_INDENT + _describe_version(version), "",
                 format_save_time(version.saved)))
 
     def _select_row(self, previously_picked_row_ids: Tuple[str, ...]) -> None:
@@ -227,6 +226,14 @@ class GameSavesTab(ttk.Frame):
             LOGGER.error("Could not change the game saves: %s", error)
             self._message_text.set(f"Could not change the game saves: {error}")
         self._refresh_list()
+
+
+def _describe_version(version: SaveVersion) -> str:
+    if version.round_number is not None:
+        return f"Round {version.round_number}"
+    if version.kept_before_restore_of is not None:
+        return f"Before restore of {format_save_time(version.kept_before_restore_of)}"
+    return "Before a restore"
 
 
 def _version_row_id(entry: GameSaveEntry, version: SaveVersion) -> str:

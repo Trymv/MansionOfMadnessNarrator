@@ -37,6 +37,8 @@ AUTOSAVES_FOLDER_NAME = "Autosaves"
 # The mod names each autosave's folder by its time; round.txt inside holds the round number.
 AUTOSAVE_FOLDER_FORMAT = "%Y-%m-%d_%H-%M-%S"
 ROUND_FILE_NAME = "round.txt"
+# In a version kept by a restore: the id of the version that was restored then.
+RESTORED_VERSION_FILE_NAME = "restored-version.txt"
 GAME_PROGRAM_FILE_NAME = "Mansions of Madness.exe"
 STEAM_APP_ID = "478980"
 GAME_DATA_PATH = Path("AppData", "LocalLow", "Fantasy Flight Games", "Mansions of Madness Second Edition", "SavedGame")
@@ -66,6 +68,8 @@ class SaveVersion:
     round_number: Optional[int]
     # True when this is exactly what the save holds now.
     is_current: bool
+    # For a version kept when another one was restored: the time of the one that was restored.
+    kept_before_restore_of: Optional[datetime] = None
 
 
 @dataclass(frozen=True)
@@ -227,6 +231,13 @@ def _read_round_number(version_directory: Path) -> Optional[int]:
         return None
 
 
+def _read_restored_version_time(version_directory: Path) -> Optional[datetime]:
+    try:
+        return _parse_version_time((version_directory / RESTORED_VERSION_FILE_NAME).read_text(encoding="ascii"))
+    except (OSError, ValueError):
+        return None
+
+
 def _move_versions(source_history: Path, target_history: Path) -> None:
     for version_directory in _list_version_directories(source_history):
         target_directory = target_history / version_directory.name
@@ -299,7 +310,7 @@ class GameSaveLibrary:
                                   if folder.name == version_id), None)
         if version_directory is None:
             raise SaveLibraryError("That version no longer exists")
-        self._keep_game_save_as_version()
+        self._keep_game_save_as_version(restored_version_id=version_id)
         copy_save_files(version_directory, self._game_save_directory)
         LOGGER.info("Restored the version of %s", version_id)
 
@@ -355,12 +366,14 @@ class GameSaveLibrary:
             version_directories += _list_version_directories(self._game_history_directory)
         return sorted(version_directories, key=lambda folder: folder.name, reverse=True)
 
-    def _keep_game_save_as_version(self) -> None:
+    def _keep_game_save_as_version(self, restored_version_id: str) -> None:
         current = _save_fingerprint(self._game_save_directory)
         kept_versions = _list_version_directories(self._game_history_directory)
         if current is None or any(_save_fingerprint(folder) == current for folder in kept_versions):
             return
-        copy_save_files(self._game_save_directory, self._free_version_directory())
+        version_directory = self._free_version_directory()
+        copy_save_files(self._game_save_directory, version_directory)
+        (version_directory / RESTORED_VERSION_FILE_NAME).write_text(restored_version_id, encoding="ascii")
 
     def _free_version_directory(self) -> Path:
         """Named after the time of the save, or the next free second if an autosave already has that name."""
@@ -374,7 +387,7 @@ class GameSaveLibrary:
     def _describe_versions(self, save_id: str, files_directory: Path, is_in_game: bool) -> Tuple[SaveVersion, ...]:
         current = _save_fingerprint(files_directory)
         return tuple(SaveVersion(folder.name, _parse_version_time(folder.name), _read_round_number(folder),
-                                 _save_fingerprint(folder) == current)
+                                 _save_fingerprint(folder) == current, _read_restored_version_time(folder))
                      for folder in self._version_directories(save_id, is_in_game))
 
     def _describe(self, save: Dict, library: Dict) -> GameSaveEntry:

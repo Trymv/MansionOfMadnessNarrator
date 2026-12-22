@@ -175,6 +175,8 @@ def test_restoring_a_version_keeps_what_was_there_so_it_can_be_undone(setup):
     assert game_progress(game_directory) == "eternity round 2"
     [entry] = library.list_saves()
     assert [(version.round_number, version.is_current) for version in entry.versions] == [(None, False), (2, True)]
+    assert entry.versions[0].kept_before_restore_of == datetime(2026, 12, 21, 18, 20)
+    assert entry.versions[1].kept_before_restore_of is None
     library.restore_version(entry.save_id, entry.versions[0].version_id)
     assert game_progress(game_directory) == "eternity round 3"
     assert len(library.list_saves()[0].versions) == 2

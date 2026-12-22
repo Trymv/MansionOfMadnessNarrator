@@ -108,7 +108,8 @@ saves every few minutes while you play and keeps the earlier versions, so you ca
   Otherwise it waits. It does not save again until you have clicked or pressed a key, so a break does not push out useful
   versions. MoM Narrator does not have to be open.
 - **To go back:** close the game, open a save in the list with its arrow, pick a version and click **Restore version** (or double-click it).
-  Start the game and choose Continue. What you had before stays in the list, so a restore can be undone. Put the figures
+  Start the game and choose Continue. What you had before stays in the list as
+  "Before restore of" and the time of the version you went back to, so a restore can be undone. Put the figures
   and cards on the table back yourself; the game does not know about those.
 - The autosaves of the save in the game are in the `Autosaves` folder next to `SavedGame`. They move along when you
   choose another save. If autosaves do not appear, look at `MomNarratorAutosave\autosave.log` in the game's folder.
