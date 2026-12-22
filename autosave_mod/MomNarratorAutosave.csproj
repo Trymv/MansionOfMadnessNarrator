@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Build: dotnet build autosave_mod -c Release -p:GameFolder="folder of the installed game"
+    The finished DLL is copied to assets/autosave_mod, where the app installs it from.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>MomNarratorAutosave</AssemblyName>
+    <RootNamespace>MomNarrator.Autosave</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GameFolder>D:\Games\Steam\Steam\steamapps\common\Mansions of Madness</GameFolder>
+    <ManagedFolder>$(GameFolder)\Mansions of Madness_Data\Managed</ManagedFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp" HintPath="$(ManagedFolder)\Assembly-CSharp.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(ManagedFolder)\UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedFolder)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.InputLegacyModule" HintPath="$(ManagedFolder)\UnityEngine.InputLegacyModule.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="CopyToAssets" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(MSBuildProjectDirectory)\..\assets\autosave_mod" />
+  </Target>
+</Project>
