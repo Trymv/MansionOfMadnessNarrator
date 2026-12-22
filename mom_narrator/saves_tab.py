@@ -27,6 +27,8 @@ LIST_ROWS = 10
 ARROW_COLUMN_WIDTH = 40
 # Row ids of versions are "save id/version id"; neither part contains the separator.
 VERSION_ROW_SEPARATOR = "/"
+# Sets versions apart from the saves in the Name column.
+VERSION_NAME_INDENT = "      "
 COLUMNS = (("in_game", "Used", 50, tk.CENTER), ("name", "Name", 170, tk.W), ("scenario", "Scenario", 170, tk.W),
            ("saved", "Last saved", 130, tk.W))
 
@@ -111,7 +113,7 @@ class GameSavesTab(ttk.Frame):
         for version in entry.versions:
             round_text = f"Round {version.round_number}" if version.round_number is not None else "Before a restore"
             self._save_list.insert(entry.save_id, tk.END, iid=_version_row_id(entry, version), values=(
-                IN_GAME_MARK if version.is_current and entry.is_in_game else "", round_text, "",
+                IN_GAME_MARK if version.is_current and entry.is_in_game else "", VERSION_NAME_INDENT + round_text, "",
                 format_save_time(version.saved)))
 
     def _select_row(self, previously_picked_row_ids: Tuple[str, ...]) -> None:
@@ -148,12 +150,17 @@ class GameSavesTab(ttk.Frame):
     def _on_double_click(self, event: tk.Event) -> Optional[str]:
         if self._save_list.identify_element(event.x, event.y).endswith("indicator"):
             return None
-        self._rename_picked_save()
+        if self._picked_version() is not None:
+            self._restore_picked_version()
+        else:
+            self._rename_picked_save()
         # Without this, the double click would also open or close the save's list of versions.
         return "break"
 
     def _on_row_picked(self, _event: object) -> None:
         self._update_buttons()
+        if not self._is_filling_list:
+            self._explain_picked_version()
         picked_entry = self._picked_entry()
         if self._is_filling_list or picked_entry is None or picked_entry.is_in_game:
             return
@@ -166,6 +173,16 @@ class GameSavesTab(ttk.Frame):
             return
         self._run_library_action(lambda: self._library.create_new_save(name),
                                  "The game now uses the new, empty save. Start a new scenario in the game to fill it.")
+
+    def _explain_picked_version(self) -> None:
+        """Picking a save switches to it at once, but a version waits for a second step, so say what that is."""
+        picked = self._picked_version()
+        if picked is None:
+            self._message_text.set("")
+            return
+        entry, version = picked
+        self._message_text.set(f'To go back to "{entry.name}" at {format_save_time(version.saved)}, click Restore version '
+                               "or double-click the row.")
 
     def _restore_picked_version(self) -> None:
         picked = self._picked_version()

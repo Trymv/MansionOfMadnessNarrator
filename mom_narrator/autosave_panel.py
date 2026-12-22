@@ -32,7 +32,7 @@ Otherwise it waits until then.
 \u2022 Not while you are away: nothing is saved until you have clicked or pressed a key.
 \u2022 MoM Narrator does not have to be open.
 
-To go back: close the game, open a save in the list with its arrow, pick a version and click Restore. \
+To go back: close the game, open a save in the list with its arrow, pick a version and click Restore version. \
 Put the figures and cards on the table back yourself.
 
 Remove takes the added files away again. Your autosaves are kept."""
