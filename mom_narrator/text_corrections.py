@@ -42,6 +42,11 @@ SKILL_TEST_WITHOUT_PARENTHESIS_PATTERN = re.compile(rf"(?<![(\w])\b({SKILL_NAMES
 # OCR can read an icon followed by a bonus as junk inside the brackets, so the skill name lands in front:
 # "forehead Strength (<+1)" -> "forehead (Strength +1)".
 SKILL_BEFORE_BONUS_PATTERN = re.compile(rf"\b({SKILL_NAMES})\s*\(\s*[^\w\s]*?\s*(?=[+-]\d)")
+# OCR can also read the edge of an icon as an extra letter or sign before its bonus, and the 1 as a letter:
+# "(Observation O+l negates)" -> "(Observation +1 negates)".
+SKILL_BONUS_IN_BRACKETS_PATTERN = re.compile(rf"\(({SKILL_NAMES})\s+[^\s()+-]{{0,2}}\s*([+-])\s*(\d|[Il|])(?!\w)")
+# OCR can lose one of the three dots: "keeps the key in his.. Wait". The game never writes two.
+ELLIPSIS_PATTERN = re.compile("\\.{2,}|\u2026")
 # OCR sometimes reads a small "l" at the start of a word as a capital "I": "volume of Iead". Only inside a
 # sentence (after a small letter or a comma), and only before a vowel, which a word starting with "I" rarely
 # has there; "Ia!" and words like "In" or "It" stay.
@@ -63,5 +68,8 @@ def fix_misread_punctuation(text: str) -> str:
     text = DOUBLED_OPENING_PARENTHESIS_PATTERN.sub("(", text)
     text = SKILL_TEST_WITHOUT_PARENTHESIS_PATTERN.sub(r"(\g<1>", text)
     text = SKILL_BEFORE_BONUS_PATTERN.sub(r"(\g<1> ", text)
+    text = SKILL_BONUS_IN_BRACKETS_PATTERN.sub(
+        lambda match: f"({match.group(1)} {match.group(2)}{match.group(3).translate(ONE_LOOKALIKE_LETTERS)}", text)
     text = CAPITAL_I_FOR_SMALL_L_PATTERN.sub("l", text)
+    text = ELLIPSIS_PATTERN.sub("...", text)
     return STRAY_FULL_STOP_PATTERN.sub("", text)

@@ -223,3 +223,9 @@ def test_puzzle_screens_are_skipped_but_a_monster_that_moves_is_read():
 def test_the_evade_check_question_is_skipped():
     lines = ["Resolve an Evade check?", "Confirm", "Warlock", "Cancel", "Attack", "Evade"]
     assert is_game_menu(ScreenText("Resolve an Evade check?", ["Confirm", "Cancel"], lines))
+
+
+def test_the_steam_message_at_the_start_of_the_game_is_skipped():
+    assert is_game_menu(ScreenText("Aces Steam featuresfrom the"))
+    assert is_game_menu(ScreenText("Access Steam features from the in-game overlay"))
+    assert not is_game_menu(ScreenText("Steam rises from the pipes and features of a face appear."))

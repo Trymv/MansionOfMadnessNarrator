@@ -55,6 +55,16 @@ ONLINE_SENTENCE_TIMEOUT_SECONDS = 20
 EXTERNAL_COMMAND_TIMEOUT_SECONDS = 30
 
 
+# Piper takes the full stop in "Mr. Vanderbilt" for the end of a sentence and pauses there for about half a second.
+# Only before a name, so a full stop that ends a sentence stays.
+TITLE_BEFORE_NAME_PATTERN = re.compile(r"\b(Mr|Mrs|Ms|Dr|Prof)\.(?=\s+[A-Z])")
+SPOKEN_TITLES = {"Dr": "Doctor", "Prof": "Professor"}
+
+
+def write_titles_without_full_stop(text: str) -> str:
+    return TITLE_BEFORE_NAME_PATTERN.sub(lambda match: SPOKEN_TITLES.get(match.group(1), match.group(1)), text)
+
+
 def is_female_voice_description(description: str) -> bool:
     return FEMALE_VOICE_PATTERN.search(description) is not None
 
@@ -387,6 +397,7 @@ class TextToSpeech:
 
     def synthesize_into(self, text: str, voice: Voice, audio: GrowingAudio) -> None:
         """Fills audio with the spoken text and always marks it finished, with the error if one happened."""
+        text = write_titles_without_full_stop(text)
         try:
             is_read_by_piper = self._try_piper_into(text, voice, audio)
             if not is_read_by_piper:

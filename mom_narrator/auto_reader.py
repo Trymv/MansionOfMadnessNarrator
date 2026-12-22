@@ -60,6 +60,15 @@ MENU_TEXT_STARTS = (
 )
 
 
+# Steam's message when the game starts: "Access Steam features from the ...". Compared without spaces, because OCR
+# loses some of them ("Aces Steam featuresfrom the").
+STEAM_MESSAGE_TEXT = "steamfeatures"
+
+
+def is_steam_message(text: str) -> bool:
+    return STEAM_MESSAGE_TEXT in normalize_text(text).replace(" ", "")
+
+
 def normalize_text(text: str) -> str:
     return " ".join(WORD_PATTERN.findall(text.lower()))
 
@@ -83,7 +92,7 @@ def is_game_menu(screen_text: ScreenText) -> bool:
     is_loading_screen_quote = any(is_quote_author_line(line) for line in all_lines)
     is_puzzle = any(PUZZLE_COUNTER_LINE_PATTERN.match(line) for line in all_lines)
     return (has_menu_marker_line or is_menu_text or is_loading_screen_quote or is_puzzle
-            or screen_text.is_story_page)
+            or screen_text.is_story_page or is_steam_message(screen_text.main_text))
 
 
 class TextStatus(Enum):

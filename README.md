@@ -64,7 +64,7 @@ Tick **Auto read** in the window (off by default) to have new text read without 
   and "What type of weapon will you attack with?", Select Scenario, Select Investigators, the starting items,
   "End the Investigator Phase?", "Resolve an Evade check?", and the loading screen quote before a scenario (recognised by its **Loading...**
   or **Begin Scenario** button, or by the author line under the quote), and puzzles (their "Moves:" counters and
-  "Puzzle completed").
+  "Puzzle completed"), and Steam's "Access Steam features" message when the game starts.
   The keys still read all of them.
 - A scenario's introduction or ending page (a page of text beside a picture) is skipped too, because the game
   narrates it itself.
@@ -132,6 +132,8 @@ saves every few minutes while you play and keeps the earlier versions, so you ca
 - Years are read as years and number ranges with "to": "1856-1925" is read "eighteen fifty-six to nineteen
   twenty-five", and "2-3 spaces" "2 to 3 spaces".
 - A semicolon gets the same pause as a full stop (not the one in a skill test such as "(Will; 2)").
+- Three dots ("in his... Wait") add half a second to the voice's normal pause between sentences.
+- Titles such as "Mr.", "Mrs.", "Ms." and "Dr." are read together with the name, without a pause.
 - Quoted speech is read in the speaker's voice: a man's or a woman's, from the narration around it. A short
   quoted name or label that the sentence carries on after, such as a plaque marked "Library" or "W.C.", is read
   as part of the sentence instead.

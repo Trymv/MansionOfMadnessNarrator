@@ -292,3 +292,17 @@ def test_short_speech_is_still_spoken_by_the_speaker():
                           ('The girl smiles. \u201cHello there.\u201d', Speaker.QUOTE_FEMALE)):
         segments = plan(text)
         assert speaker in [segment.speaker for segment in segments], text
+
+
+def test_three_dots_get_an_extra_half_second_before_what_follows():
+    segments = plan('"The key is in his... Wait, I am not sure. Go."')
+    assert [(segment.text, segment.pause_before_seconds) for segment in segments] == [
+        ("The key is in his...", 0.0), ("Wait, I am not sure.", 0.5), ("Go.", 0.0)]
+
+
+def test_titles_before_a_name_are_spoken_without_a_full_stop():
+    from mom_narrator.tts_engines import write_titles_without_full_stop
+
+    assert write_titles_without_full_stop("Mr. Vanderbilt, Mrs. Ellis, Ms. Hale and Dr. Armitage left. Go.") == (
+        "Mr Vanderbilt, Mrs Ellis, Ms Hale and Doctor Armitage left. Go.")
+    assert write_titles_without_full_stop("He waits for the Dr. in the hall.") == "He waits for the Dr. in the hall."

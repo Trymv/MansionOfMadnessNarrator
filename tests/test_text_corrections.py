@@ -58,3 +58,21 @@ def test_capital_i_read_for_a_small_l_inside_a_sentence_is_fixed():
 def test_real_words_starting_with_capital_i_stay():
     text = "If you pass, I am sure. It is in the Item, Influence and Investigator rules. Ia! Ia! Cthulhu."
     assert fix_misread_punctuation(text) == text
+
+
+@pytest.mark.parametrize("misread, expected", [
+    ("Suffer 3 Damage (Observation O+l negates).", "Suffer 3 Damage (Observation +1 negates)."),
+    ("(Lore +I).", "(Lore +1)."),
+    ("(Strength -|).", "(Strength -1)."),
+    ("(Agility +2 negates).", "(Agility +2 negates)."),
+    ("(Will negates).", "(Will negates)."),
+    ("(Will; 2).", "(Will; 2)."),
+])
+def test_bonus_after_a_skill_icon_is_read_as_a_number(misread, expected):
+    assert fix_misread_punctuation(misread) == expected
+
+
+def test_two_dots_are_read_as_three():
+    assert fix_misread_punctuation("keeps the key in his.. Wait, I am") == "keeps the key in his... Wait, I am"
+    assert fix_misread_punctuation("in his\u2026 Wait") == "in his... Wait"
+    assert fix_misread_punctuation("in his.. wait") == "in his... wait"

@@ -88,6 +88,9 @@ SENTENCE_END_PATTERN = re.compile(
 # longer clause ("final fate, the old man in the kitchen ...") sounds broken.
 LAST_COMMA_PATTERN = re.compile(r",\s+(?=[^,]*$)")
 MAXIMUM_WORDS_AFTER_PAUSED_COMMA = 2
+# Added to the voice's own pause after "...", where the speaker hesitates.
+ELLIPSIS = "..."
+ELLIPSIS_PAUSE_SECONDS = 0.5
 PLACEMENT_SENTENCE_PATTERN = re.compile(r"^\W*(then\s+)?place\s", re.IGNORECASE)
 # Placing an item is read even when placement is not: "Place the Knife Common Item as indicated."
 ITEM_PLACEMENT_PATTERN = re.compile(r"\bitems?\b", re.IGNORECASE)
@@ -307,6 +310,13 @@ def mark_check_parts(segments: List[SpeechSegment]) -> None:
         segment.check_part = current_part
 
 
+def add_ellipsis_pauses(segments: List[SpeechSegment]) -> None:
+    for segment, next_segment in zip(segments, segments[1:]):
+        if segment.text.endswith(ELLIPSIS):
+            # A negative pause would trim away the silence that is wanted here.
+            next_segment.pause_before_seconds = max(0.0, next_segment.pause_before_seconds) + ELLIPSIS_PAUSE_SECONDS
+
+
 def normalize_button_label(label: str) -> str:
     return re.sub(r"[^a-z ]", "", label.lower()).strip()
 
@@ -339,6 +349,7 @@ def spell_out_plus_signs(text: str) -> str:
 def plan_speech(screen_text: ScreenText, options: SpeechOptions) -> List[SpeechSegment]:
     spoken_text = spell_out_years_and_ranges(spell_out_plus_signs(screen_text.main_text))
     main_segments = plan_main_text_segments(spoken_text, options)
+    add_ellipsis_pauses(main_segments)
     if options.should_stop_on_checks:
         mark_check_parts(main_segments)
     if not is_conversation(screen_text):
