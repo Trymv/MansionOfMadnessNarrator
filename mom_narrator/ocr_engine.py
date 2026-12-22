@@ -18,6 +18,9 @@ import numpy as np
 DETECTION_IMAGE_HEIGHT = 720
 # Text lines smaller than this share of the screenshot height are UI noise, not dialog text.
 MINIMUM_LINE_HEIGHT_RATIO = 0.018
+# How sure the text finder must be that something is text (0-1). The game's tightly spaced lines score about 0.6, and
+# a line with an icon above it can drop to 0.45, so the default of 0.5 lost whole lines at some screen sizes.
+MINIMUM_DETECTION_SCORE = 0.3
 RECOGNITION_WORKER_COUNT = 3
 # The recognition model's input height. Widths are multiples of it so the model's own resize keeps them exact.
 RECOGNITION_HEIGHT = 48
@@ -99,6 +102,7 @@ class OcrEngine:
         from rapidocr_onnxruntime import RapidOCR
 
         self._rapid_ocr = RapidOCR()
+        self._rapid_ocr.text_det.postprocess_op.box_thresh = MINIMUM_DETECTION_SCORE
         self._recognition_pool = ThreadPoolExecutor(RECOGNITION_WORKER_COUNT, thread_name_prefix="ocr")
 
     def warm_up(self) -> None:

@@ -55,7 +55,7 @@ MAXIMUM_QUOTE_AUTHOR_LINE_WORDS = 8
 # The start of a dialog text that is a menu question rather than story.
 MENU_TEXT_STARTS = (
     "what type of weapon will you attack with", "save progress and quit game", "are you sure you want",
-    "resume saved game", "mansions of madness", "end the investigator phase", "return to scenario selection",
+    "resume saved game", "mansions of madness", "end the investigator phase", "end the mythos phase", "return to scenario selection",
     "investigators begin the scenario with the following", "resolve an evade check",
 )
 

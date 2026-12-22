@@ -38,7 +38,9 @@ SKILL_NAMES = "Strength|Agility|Observation|Lore|Influence|Will"
 # Two overlapping OCR pieces can both hold the "(" before an icon: "breath ((Strength; 2)".
 DOUBLED_OPENING_PARENTHESIS_PATTERN = re.compile(r"\(\s*\(")
 # The "(" right before an icon is often lost: "meaning Lore; 1)" -> "meaning (Lore; 1)".
-SKILL_TEST_WITHOUT_PARENTHESIS_PATTERN = re.compile(rf"(?<![(\w])\b({SKILL_NAMES})(?=(?:;\s*\w{{1,2}})?\s*\))")
+SKILL_TEST_WITHOUT_PARENTHESIS_PATTERN = re.compile(rf"(?<![(\w])\b({SKILL_NAMES})(?=(?:;\s*\w{{1,2}}|\s+\d{{1,2}})?\s*\))")
+# The semicolon after an icon can be lost, or get an extra sign: "(Lore 2)" and "(Observation?; 2)" -> "(Lore; 2)".
+SKILL_TEST_SEPARATOR_PATTERN = re.compile(rf"\(({SKILL_NAMES})[^\w\s()+-]?;?\s*(?=\d{{1,2}}\s*\))")
 # OCR can read an icon followed by a bonus as junk inside the brackets, so the skill name lands in front:
 # "forehead Strength (<+1)" -> "forehead (Strength +1)".
 SKILL_BEFORE_BONUS_PATTERN = re.compile(rf"\b({SKILL_NAMES})\s*\(\s*[^\w\s]*?\s*(?=[+-]\d)")
@@ -67,6 +69,7 @@ def fix_misread_numbers(text: str) -> str:
 def fix_misread_punctuation(text: str) -> str:
     text = DOUBLED_OPENING_PARENTHESIS_PATTERN.sub("(", text)
     text = SKILL_TEST_WITHOUT_PARENTHESIS_PATTERN.sub(r"(\g<1>", text)
+    text = SKILL_TEST_SEPARATOR_PATTERN.sub(r"(\g<1>; ", text)
     text = SKILL_BEFORE_BONUS_PATTERN.sub(r"(\g<1> ", text)
     text = SKILL_BONUS_IN_BRACKETS_PATTERN.sub(
         lambda match: f"({match.group(1)} {match.group(2)}{match.group(3).translate(ONE_LOOKALIKE_LETTERS)}", text)

@@ -13,7 +13,7 @@ from .icon_detector import IconMatch, IconTemplate, find_icons_in_row
 from .ocr_engine import OcrEngine, TextLine
 from .row_text import build_block_text
 from .text_corrections import fix_misread_numbers, fix_misread_punctuation
-from .text_layout import PARAGRAPH_BREAK, TextBlock, TextRow, find_dialog_layout
+from .text_layout import PARAGRAPH_BREAK, DialogLayout, TextBlock, TextRow, find_dialog_layout
 
 # The text detector can miss a short piece right after an icon at the end of a line, such as the
 # "+1)." in "(Lore +1).". Such a piece is at most a few characters, about 3 line heights wide.
@@ -23,6 +23,8 @@ MINIMUM_TEXT_AFTER_ICON_CONFIDENCE = 0.8
 # (35% of the width on the screenshots, against 46% for a story page).
 STORY_PAGE_MINIMUM_LEFT_SHARE = 0.42
 STORY_PAGE_MINIMUM_ROW_COUNT = 3
+# Text in the picture, such as a newspaper's headlines, can join the page's text. The page itself still has most letters.
+STORY_PAGE_MINIMUM_LETTER_SHARE = 0.75
 # Left edges of left-aligned rows differ by less than this (italic quotes start a little further left).
 LEFT_ALIGNED_MAXIMUM_LEFT_SPREAD_IN_LINE_HEIGHTS = 0.5
 
@@ -33,6 +35,18 @@ def is_story_page(block: TextBlock, image_width: int) -> bool:
     line_height = statistics.median(row.height for row in block.rows)
     row_lefts = [row.left for row in block.rows]
     return max(row_lefts) - min(row_lefts) < line_height * LEFT_ALIGNED_MAXIMUM_LEFT_SPREAD_IN_LINE_HEIGHTS
+
+
+def find_story_page_layout(lines: List[TextLine], full_layout: DialogLayout, image_width: int,
+                           image_height: int) -> Optional[DialogLayout]:
+    """The layout of a story page without the text in its picture, or None when this is not a story page."""
+    page_lines = [line for line in lines if line.left >= image_width * STORY_PAGE_MINIMUM_LEFT_SHARE]
+    page_layout = find_dialog_layout(page_lines, image_height)
+    page_block = page_layout.main_block
+    if page_block is None or not is_story_page(page_block, image_width):
+        return None
+    has_most_letters = page_block.letter_count >= full_layout.main_block.letter_count * STORY_PAGE_MINIMUM_LETTER_SHARE
+    return page_layout if has_most_letters else None
 
 
 # On this screen the scenario's name sits above an ornament, too far above its description to join it.
@@ -73,6 +87,9 @@ class ScreenTextReader:
         all_lines = [line.text for line in lines]
         if layout.main_block is None:
             return ScreenText(all_lines=all_lines)
+        image_height, image_width = image_bgr.shape[:2]
+        story_page_layout = find_story_page_layout(lines, layout, image_width, image_height)
+        layout = story_page_layout or layout
         grayscale_image = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
         main_text = self._read_block_with_icons(image_bgr, grayscale_image, layout.main_block)
         scenario_name = find_scenario_name(lines, layout.main_block)
@@ -80,7 +97,7 @@ class ScreenTextReader:
             main_text = scenario_name.text + PARAGRAPH_BREAK + main_text
         return ScreenText(
             all_lines=all_lines,
-            is_story_page=is_story_page(layout.main_block, image_bgr.shape[1]),
+            is_story_page=story_page_layout is not None,
             main_text=main_text,
             button_labels=[self._read_block_with_icons(image_bgr, grayscale_image, block)
                            for block in layout.button_blocks],

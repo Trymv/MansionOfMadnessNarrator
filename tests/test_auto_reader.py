@@ -176,6 +176,7 @@ def test_scenario_setup_screens_and_story_pages_are_skipped():
     assert is_game_menu(ScreenText("The oldest and strongest emotion of mankind is fear.", ["Begin Scenario"]))
     assert is_game_menu(ScreenText("Return to Scenario Selection", [], ["Select Investigators", "Agatha Crane"]))
     assert is_game_menu(ScreenText("End the Investigator Phase?", ["Cancel", "Confirm"]))
+    assert is_game_menu(ScreenText("End the Mythos Phase?"))
     assert is_game_menu(ScreenText("You slump into your office chair after another long day.", is_story_page=True))
 
 

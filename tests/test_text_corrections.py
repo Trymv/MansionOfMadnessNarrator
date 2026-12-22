@@ -76,3 +76,14 @@ def test_two_dots_are_read_as_three():
     assert fix_misread_punctuation("keeps the key in his.. Wait, I am") == "keeps the key in his... Wait, I am"
     assert fix_misread_punctuation("in his\u2026 Wait") == "in his... Wait"
     assert fix_misread_punctuation("in his.. wait") == "in his... wait"
+
+
+@pytest.mark.parametrize("misread, expected", [
+    ("off its feet Strength 2). If you pass", "off its feet (Strength; 2). If you pass"),
+    ("goes blank (Lore 2).", "goes blank (Lore; 2)."),
+    ("discarded objects (Observation?; 2).", "discarded objects (Observation; 2)."),
+    ("(Strength -1).", "(Strength -1)."),
+    ("of your own Will. 2 things (or 3)", "of your own Will. 2 things (or 3)"),
+])
+def test_lost_or_extra_signs_in_a_skill_test_are_fixed(misread, expected):
+    assert fix_misread_punctuation(misread) == expected
