@@ -25,6 +25,11 @@ DEFAULT_AUTO_READ_CHECK_SECONDS = 0.4
 MINIMUM_AUTO_READ_CHECK_SECONDS = 0.1
 MAXIMUM_AUTO_READ_CHECK_SECONDS = 1.0
 
+DEFAULT_AUTOSAVE_MINUTES = 5
+MAXIMUM_AUTOSAVE_MINUTES = 120
+DEFAULT_AUTOSAVES_TO_KEEP = 30
+MAXIMUM_AUTOSAVES_TO_KEEP = 500
+
 
 def clamp_auto_read_check_seconds(seconds: float) -> float:
     return min(max(seconds, MINIMUM_AUTO_READ_CHECK_SECONDS), MAXIMUM_AUTO_READ_CHECK_SECONDS)
@@ -133,6 +138,12 @@ class Settings:
     sentence_pause_seconds: float = 0.0
     button_pause_seconds: float = 0.5
     monitor_index: int = 1
+    # The autosave mod's settings; they are copied to the mod in the game's folder.
+    autosave_enabled: bool = True
+    autosave_minutes: int = DEFAULT_AUTOSAVE_MINUTES
+    autosaves_to_keep: int = DEFAULT_AUTOSAVES_TO_KEEP
+    # Only set when the user pointed out the game's folder; empty finds it through Steam.
+    game_folder: str = ""
     # False when the Keys list in the window is folded up to one line.
     is_keys_list_shown: bool = True
     ignored_button_labels: List[str] = field(default_factory=lambda: list(DEFAULT_IGNORED_BUTTON_LABELS))
@@ -165,13 +176,13 @@ def settings_from_dictionary(values: Dict[str, Any]) -> Settings:
 
 
 def reset_to_defaults(settings: Settings) -> None:
-    """Resets every setting except the keys, which have their own reset.
+    """Resets every setting except the keys, which have their own reset, and where the game is installed.
 
     Changes the settings object in place, because the rest of the app holds and reads this same object.
     """
     default_settings = Settings()
     for settings_field in fields(Settings):
-        if settings_field.name != "hotkeys":
+        if settings_field.name not in ("hotkeys", "game_folder"):
             setattr(settings, settings_field.name, getattr(default_settings, settings_field.name))
 
 

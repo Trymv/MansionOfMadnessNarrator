@@ -4,6 +4,9 @@ The game has room for one saved game: three files in its SavedGame folder. The l
 save in a folder of its own and remembers which one is in the game. Choosing another save first copies the
 game's files back to the save they belong to, so no progress is lost, and then puts the chosen save's files
 in the game's folder. Steam Cloud does not sync these files, so the swap stays as it is.
+
+The autosave mod keeps earlier versions of the save in the game in "Autosaves", next to the SavedGame folder. They
+belong to the save the game uses, so they move along with it when another save is chosen.
 """
 from __future__ import annotations
 
@@ -16,9 +19,9 @@ import subprocess
 import sys
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 LOGGER = logging.getLogger(__name__)
 
@@ -30,6 +33,10 @@ LIBRARY_FILE_NAME = "library.json"
 ORIGINAL_BACKUP_FOLDER_NAME = "original-game-save"
 DELETED_FOLDER_NAME = "deleted"
 PARTIAL_COPY_SUFFIX = ".mom-narrator-part"
+AUTOSAVES_FOLDER_NAME = "Autosaves"
+# The mod names each autosave's folder by its time; round.txt inside holds the round number.
+AUTOSAVE_FOLDER_FORMAT = "%Y-%m-%d_%H-%M-%S"
+ROUND_FILE_NAME = "round.txt"
 GAME_PROGRAM_FILE_NAME = "Mansions of Madness.exe"
 STEAM_APP_ID = "478980"
 GAME_DATA_PATH = Path("AppData", "LocalLow", "Fantasy Flight Games", "Mansions of Madness Second Edition", "SavedGame")
@@ -52,6 +59,16 @@ class SaveLibraryError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class SaveVersion:
+    version_id: str
+    saved: datetime
+    # None when the round is not known, as for a version kept when an older one was restored.
+    round_number: Optional[int]
+    # True when this is exactly what the save holds now.
+    is_current: bool
+
+
+@dataclass(frozen=True)
 class GameSaveEntry:
     save_id: str
     name: str
@@ -59,12 +76,18 @@ class GameSaveEntry:
     # None for a save that has not been played yet.
     last_saved: Optional[datetime]
     is_in_game: bool
+    # Newest first.
+    versions: Tuple[SaveVersion, ...] = ()
 
 
 def format_save_date(moment: Optional[datetime]) -> str:
     if moment is None:
         return "not played yet"
     return f"{moment.year}-{MONTH_ABBREVIATIONS[moment.month - 1]}-{moment.day:02d}"
+
+
+def format_save_time(moment: datetime) -> str:
+    return f"{format_save_date(moment)} {moment:%H:%M}"
 
 
 def get_game_save_directory() -> Path:
@@ -173,6 +196,45 @@ def _has_save_files(directory: Path) -> bool:
     return (directory / MAIN_SAVE_FILE_NAME).exists()
 
 
+def _save_fingerprint(directory: Path) -> Optional[Tuple[int, int]]:
+    """Copies keep the time of the file they were made from, so the same size and time means the same save."""
+    save_file = directory / MAIN_SAVE_FILE_NAME
+    if not save_file.exists():
+        return None
+    # Whole seconds, because not every file system and copy keeps the fractions.
+    return save_file.stat().st_size, int(save_file.stat().st_mtime)
+
+
+def _list_version_directories(history_directory: Path) -> List[Path]:
+    """Leaves out folders the mod has not finished yet, which do not have a time as their name."""
+    if not history_directory.is_dir():
+        return []
+    return [folder for folder in history_directory.iterdir()
+            if _parse_version_time(folder.name) is not None and _has_save_files(folder)]
+
+
+def _parse_version_time(folder_name: str) -> Optional[datetime]:
+    try:
+        return datetime.strptime(folder_name, AUTOSAVE_FOLDER_FORMAT)
+    except ValueError:
+        return None
+
+
+def _read_round_number(version_directory: Path) -> Optional[int]:
+    try:
+        return int((version_directory / ROUND_FILE_NAME).read_text(encoding="ascii"))
+    except (OSError, ValueError):
+        return None
+
+
+def _move_versions(source_history: Path, target_history: Path) -> None:
+    for version_directory in _list_version_directories(source_history):
+        target_directory = target_history / version_directory.name
+        if not target_directory.exists():
+            target_history.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(version_directory), str(target_directory))
+
+
 def copy_save_files(source_directory: Path, target_directory: Path) -> None:
     """Makes target hold exactly the source's save files, with their times (so "last saved" stays right).
     Each file is copied under a temporary name first, so a failed copy never leaves half a file behind."""
@@ -217,9 +279,7 @@ class GameSaveLibrary:
             return
         self._refuse_while_game_runs()
         self._copy_game_save_back(library)
-        copy_save_files(self._save_directory(save_id), self._game_save_directory)
-        library["active_save_id"] = save_id
-        self._write_library(library)
+        self._put_in_game(library, save_id)
         LOGGER.info("The game now uses the save %s", self._find_save(library, save_id)["name"])
 
     def create_new_save(self, name: str) -> str:
@@ -228,10 +288,20 @@ class GameSaveLibrary:
         library = self._load_library()
         self._copy_game_save_back(library)
         save_id = self._add_save(library, name)
-        copy_save_files(self._save_directory(save_id), self._game_save_directory)
-        library["active_save_id"] = save_id
-        self._write_library(library)
+        self._put_in_game(library, save_id)
         return save_id
+
+    def restore_version(self, save_id: str, version_id: str) -> None:
+        """Puts an earlier version of a save in the game. What the save holds now stays available as a version."""
+        self._refuse_while_game_runs()
+        self.switch_to(save_id)
+        version_directory = next((folder for folder in self._version_directories(save_id, is_in_game=True)
+                                  if folder.name == version_id), None)
+        if version_directory is None:
+            raise SaveLibraryError("That version no longer exists")
+        self._keep_game_save_as_version()
+        copy_save_files(version_directory, self._game_save_directory)
+        LOGGER.info("Restored the version of %s", version_id)
 
     def rename(self, save_id: str, name: str) -> None:
         library = self._load_library()
@@ -262,7 +332,50 @@ class GameSaveLibrary:
 
     def _copy_game_save_back(self, library: Dict) -> None:
         if library["active_save_id"] is not None:
-            copy_save_files(self._game_save_directory, self._save_directory(library["active_save_id"]))
+            save_directory = self._save_directory(library["active_save_id"])
+            copy_save_files(self._game_save_directory, save_directory)
+            _move_versions(self._game_history_directory, save_directory / AUTOSAVES_FOLDER_NAME)
+
+    def _put_in_game(self, library: Dict, save_id: str) -> None:
+        save_directory = self._save_directory(save_id)
+        copy_save_files(save_directory, self._game_save_directory)
+        library["active_save_id"] = save_id
+        self._write_library(library)
+        _move_versions(save_directory / AUTOSAVES_FOLDER_NAME, self._game_history_directory)
+
+    @property
+    def _game_history_directory(self) -> Path:
+        """Where the autosave mod writes: next to the game's SavedGame folder."""
+        return self._game_save_directory.parent / AUTOSAVES_FOLDER_NAME
+
+    def _version_directories(self, save_id: str, is_in_game: bool) -> List[Path]:
+        """A move that was interrupted can leave versions in both places, so both count for the save in the game."""
+        version_directories = _list_version_directories(self._save_directory(save_id) / AUTOSAVES_FOLDER_NAME)
+        if is_in_game:
+            version_directories += _list_version_directories(self._game_history_directory)
+        return sorted(version_directories, key=lambda folder: folder.name, reverse=True)
+
+    def _keep_game_save_as_version(self) -> None:
+        current = _save_fingerprint(self._game_save_directory)
+        kept_versions = _list_version_directories(self._game_history_directory)
+        if current is None or any(_save_fingerprint(folder) == current for folder in kept_versions):
+            return
+        copy_save_files(self._game_save_directory, self._free_version_directory())
+
+    def _free_version_directory(self) -> Path:
+        """Named after the time of the save, or the next free second if an autosave already has that name."""
+        saved = _modified_time(self._game_save_directory / MAIN_SAVE_FILE_NAME)
+        version_directory = self._game_history_directory / saved.strftime(AUTOSAVE_FOLDER_FORMAT)
+        while version_directory.exists():
+            saved += timedelta(seconds=1)
+            version_directory = self._game_history_directory / saved.strftime(AUTOSAVE_FOLDER_FORMAT)
+        return version_directory
+
+    def _describe_versions(self, save_id: str, files_directory: Path, is_in_game: bool) -> Tuple[SaveVersion, ...]:
+        current = _save_fingerprint(files_directory)
+        return tuple(SaveVersion(folder.name, _parse_version_time(folder.name), _read_round_number(folder),
+                                 _save_fingerprint(folder) == current)
+                     for folder in self._version_directories(save_id, is_in_game))
 
     def _describe(self, save: Dict, library: Dict) -> GameSaveEntry:
         is_in_game = save["id"] == library["active_save_id"]
@@ -270,28 +383,36 @@ class GameSaveLibrary:
         files_directory = self._game_save_directory if is_in_game else self._save_directory(save["id"])
         scenario = read_scenario_name(files_directory / SUMMARY_FILE_NAME) or ""
         return GameSaveEntry(save["id"], save["name"], scenario, _modified_time(files_directory / MAIN_SAVE_FILE_NAME),
-                             is_in_game)
+                             is_in_game, self._describe_versions(save["id"], files_directory, is_in_game))
 
     def _save_directory(self, save_id: str) -> Path:
         return self._library_directory / save_id
 
     def _load_library(self) -> Dict:
         library_file = self._library_directory / LIBRARY_FILE_NAME
-        if library_file.exists():
-            return json.loads(library_file.read_text(encoding="utf-8"))
-        return self._start_library()
+        if not library_file.exists():
+            return self._start_library()
+        library = json.loads(library_file.read_text(encoding="utf-8"))
+        if library["active_save_id"] is None and _has_save_files(self._game_save_directory):
+            # The library was started before the first game was played; without an entry, "New save" would empty it.
+            self._add_game_save(library)
+            self._write_library(library)
+        return library
 
     def _start_library(self) -> Dict:
         """The first time, the game's current save becomes the first entry (and a spare copy is kept)."""
         library: Dict = {"active_save_id": None, "saves": []}
         if _has_save_files(self._game_save_directory):
             copy_save_files(self._game_save_directory, self._library_directory / ORIGINAL_BACKUP_FOLDER_NAME)
-            scenario = read_scenario_name(self._game_save_directory / SUMMARY_FILE_NAME)
-            save_id = self._add_save(library, scenario or "My save")
-            copy_save_files(self._game_save_directory, self._save_directory(save_id))
-            library["active_save_id"] = save_id
+            self._add_game_save(library)
         self._write_library(library)
         return library
+
+    def _add_game_save(self, library: Dict) -> None:
+        scenario = read_scenario_name(self._game_save_directory / SUMMARY_FILE_NAME)
+        save_id = self._add_save(library, scenario or "My save")
+        copy_save_files(self._game_save_directory, self._save_directory(save_id))
+        library["active_save_id"] = save_id
 
     def _add_save(self, library: Dict, name: str) -> str:
         save_id = uuid.uuid4().hex[:12]

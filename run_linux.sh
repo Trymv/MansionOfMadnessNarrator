@@ -19,7 +19,7 @@ copy_app_files() {
     mkdir -p "$APP_DIR"
     tar -C "$SOURCE_DIR" \
         --exclude=.git --exclude=.venv --exclude=venv --exclude=__pycache__ --exclude=.pytest_cache \
-        --exclude=voice_samples --exclude=screenshots --exclude=build --exclude=dist --exclude='*.pyc' \
+        --exclude=voice_samples --exclude=screenshots --exclude=build --exclude=dist --exclude=bin --exclude=obj --exclude='*.pyc' \
         -cf - . | tar -C "$APP_DIR" -xf -
 }
 

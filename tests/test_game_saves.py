@@ -148,3 +148,80 @@ def test_without_any_game_save_the_library_starts_empty(tmp_path):
     library.create_new_save("First campaign")
     [entry] = library.list_saves()
     assert (entry.name, entry.last_saved, entry.is_in_game) == ("First campaign", None, True)
+
+
+def write_autosave(history_directory, moment, progress, round_number):
+    version_directory = history_directory / moment.strftime("%Y-%m-%d_%H-%M-%S")
+    write_game_save(version_directory, "Cycle of Eternity 02B", progress, moment)
+    (version_directory / "round.txt").write_text(str(round_number))
+    return version_directory.name
+
+
+def test_autosaves_are_listed_newest_first_below_the_save_in_the_game(setup):
+    library, _, _, _, tmp_path = setup
+    history = tmp_path / "Autosaves"
+    write_autosave(history, datetime(2026, 12, 21, 18, 20), "eternity round 2", 2)
+    write_autosave(history, datetime(2026, 12, 21, 18, 34), "eternity round 3", 3)
+    (history / "unfinished-2026-12-21_18-40-00").mkdir()
+    [entry] = library.list_saves()
+    assert [(version.round_number, version.is_current) for version in entry.versions] == [(3, True), (2, False)]
+
+
+def test_restoring_a_version_keeps_what_was_there_so_it_can_be_undone(setup):
+    library, game_directory, _, _, tmp_path = setup
+    version_id = write_autosave(tmp_path / "Autosaves", datetime(2026, 12, 21, 18, 20), "eternity round 2", 2)
+    [entry] = library.list_saves()
+    library.restore_version(entry.save_id, version_id)
+    assert game_progress(game_directory) == "eternity round 2"
+    [entry] = library.list_saves()
+    assert [(version.round_number, version.is_current) for version in entry.versions] == [(None, False), (2, True)]
+    library.restore_version(entry.save_id, entry.versions[0].version_id)
+    assert game_progress(game_directory) == "eternity round 3"
+    assert len(library.list_saves()[0].versions) == 2
+
+
+def test_a_different_save_from_the_same_second_as_an_autosave_does_not_replace_it(setup):
+    library, game_directory, _, _, tmp_path = setup
+    history = tmp_path / "Autosaves"
+    write_autosave(history, datetime(2026, 12, 21, 18, 34), "an autosave of that second", 3)
+    older_id = write_autosave(history, datetime(2026, 12, 21, 18, 20), "eternity round 2", 2)
+    [entry] = library.list_saves()
+    library.restore_version(entry.save_id, older_id)
+    assert {game_progress(folder) for folder in history.iterdir()} == {
+        "an autosave of that second", "eternity round 2", "eternity round 3"}
+
+
+def test_autosaves_move_along_with_the_save_they_belong_to(setup):
+    library, game_directory, _, _, tmp_path = setup
+    history = tmp_path / "Autosaves"
+    version_id = write_autosave(history, datetime(2026, 12, 21, 18, 20), "eternity round 2", 2)
+    [first] = library.list_saves()
+    second_id = library.create_new_save("Second campaign")
+    assert list(history.iterdir()) == []
+    versions = {entry.save_id: len(entry.versions) for entry in library.list_saves()}
+    assert versions == {first.save_id: 1, second_id: 0}
+    write_game_save(game_directory, "Escape from Innsmouth", "innsmouth round 1", datetime(2026, 12, 22, 20, 0))
+    library.restore_version(first.save_id, version_id)
+    assert game_progress(game_directory) == "eternity round 2"
+    assert game_progress(tmp_path / "saves" / second_id) == "innsmouth round 1"
+
+
+def test_no_version_is_restored_while_the_game_is_running(setup):
+    library, game_directory, game, _, tmp_path = setup
+    version_id = write_autosave(tmp_path / "Autosaves", datetime(2026, 12, 21, 18, 20), "eternity round 2", 2)
+    [entry] = library.list_saves()
+    game.is_running = True
+    with pytest.raises(GameIsRunningError):
+        library.restore_version(entry.save_id, version_id)
+    assert game_progress(game_directory) == "eternity round 3"
+
+
+def test_a_game_played_after_an_empty_start_gets_its_own_entry(tmp_path):
+    game_directory = tmp_path / "SavedGame"
+    library = GameSaveLibrary(tmp_path / "saves", game_directory, check_game_running=lambda: False)
+    assert library.list_saves() == []
+    write_game_save(game_directory, "Cycle of Eternity 02B", "eternity round 1", datetime(2026, 12, 21))
+    library.create_new_save("Second campaign")
+    first = next(entry for entry in library.list_saves() if not entry.is_in_game)
+    library.switch_to(first.save_id)
+    assert game_progress(game_directory) == "eternity round 1"

@@ -47,7 +47,7 @@ goto :eof
 :copy_app_files
 echo Copying MoM Narrator to %APP_DIR% ...
 rem /MIR makes the app folder an exact copy, removing files that a newer version no longer has.
-robocopy "%SOURCE_DIR%" "%APP_DIR%" /MIR /XD .git .venv venv __pycache__ .pytest_cache voice_samples screenshots build dist /XF *.pyc *.log /NFL /NDL /NJH /NJS /NP >nul
+robocopy "%SOURCE_DIR%" "%APP_DIR%" /MIR /XD .git .venv venv __pycache__ .pytest_cache voice_samples screenshots build dist bin obj /XF *.pyc *.log /NFL /NDL /NJH /NJS /NP >nul
 rem Robocopy exit codes below 8 mean success.
 if errorlevel 8 (
     echo Copying the files failed.

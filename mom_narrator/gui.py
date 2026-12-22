@@ -155,7 +155,8 @@ class NarratorWindow:
         self._scroll_area = ScrollableFrame(self._tabs)
         self._tabs.add(self._scroll_area, text="Narrator")
         self._saves_tab = GameSavesTab(self._tabs, GameSaveLibrary(get_save_library_directory(),
-                                                                   get_game_save_directory()), open_folder)
+                                                                   get_game_save_directory()), open_folder,
+                                       self._settings, self._on_settings_changed)
         self._tabs.add(self._saves_tab, text="Game saves")
         # The saves are read when the tab is shown, and again when the window comes back to the front after playing.
         self._tabs.bind("<<NotebookTabChanged>>", lambda _event: self._refresh_saves_if_shown())
@@ -190,13 +191,14 @@ class NarratorWindow:
         is_confirmed = messagebox.askyesno(
             "Reset settings",
             "Are you sure you want to reset the settings to their defaults?\n\n"
-            "This resets the voices, volume, speed, auto read and the game window title. "
+            "This resets the voices, volume, speed, auto read, autosave times and the game window title. "
             "The keys stay as they are. It cannot be undone.",
             icon=messagebox.WARNING, default=messagebox.NO, parent=self.root,
         )
         if is_confirmed:
             reset_to_defaults(self._settings)
             self._save_and_rebuild_settings_widgets()
+            self._saves_tab.refresh()
             self.show_status("Settings reset to defaults (keys kept)")
 
     def _confirm_and_restore_default_keys(self) -> None:

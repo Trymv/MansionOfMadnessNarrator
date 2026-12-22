@@ -91,6 +91,29 @@ The game keeps only one saved game. The **Game saves** tab lets you keep several
   `%USERPROFILE%\AppData\LocalLow\Fantasy Flight Games\Mansions of Madness Second Edition` (on Linux, the same
   folder inside the game's Proton prefix). Steam Cloud does not sync it, so a switch stays as it is.
 
+### Autosave
+
+The game only saves between phases and when you quit, and each save replaces the last one. The optional autosave mod
+saves every few minutes while you play and keeps the earlier versions, so you can go back after a mistake.
+
+- **Install** (with the game closed) downloads [Unity Doorstop](https://github.com/NeighTools/UnityDoorstop), a small
+  mod loader, from its official GitHub page, checks it, and adds `winhttp.dll`, `doorstop_config.ini` and the folder
+  `MomNarratorAutosave` to the game's folder. None of the game's own files are changed. **Remove** takes them away again
+  and keeps your autosaves. The **?** button explains this in the app.
+- The game is found through Steam. If that fails, **Locate game...** lets you choose the folder with
+  `Mansions of Madness.exe`.
+- Choose how often it saves (5 minutes by default) and how many autosaves to keep for each save (30 by default). A change
+  works at once, also while the game runs. These controls are greyed out until autosave is installed.
+- It only saves when the game's own **Save and quit** is available: in the investigator phase, with no message open.
+  Otherwise it waits. It does not save again until you have clicked or pressed a key, so a break does not push out useful
+  versions. MoM Narrator does not have to be open.
+- **To go back:** close the game, open a save in the list with its arrow, pick a version and click **Restore version**.
+  Start the game and choose Continue. What you had before stays in the list, so a restore can be undone. Put the figures
+  and cards on the table back yourself; the game does not know about those.
+- The autosaves of the save in the game are in the `Autosaves` folder next to `SavedGame`. They move along when you
+  choose another save. If autosaves do not appear, look at `MomNarratorAutosave\autosave.log` in the game's folder.
+- **Linux (not tested):** also set the game's launch options in Steam to `WINEDLLOVERRIDES="winhttp=n,b" %command%`.
+
 ## What gets read
 
 - The main dialog text.
@@ -209,6 +232,8 @@ default after asking you to confirm; the keys have their own **Restore default k
 | `system_female_voice`, `system_male_voice` | Part of an offline voice's name, such as `Zira` or `George`. Empty picks one automatically. |
 | `game_window_title` | Part of the game's window title, used to find the game window when its program cannot be found out (the game is normally recognised by its program, `Mansions of Madness.exe`). |
 | `is_keys_list_shown` | `false` when the Keys list is folded up to one line. |
+| `autosave_enabled`, `autosave_minutes`, `autosaves_to_keep` | Autosave on or off, minutes between autosaves and how many to keep (also in the window). |
+| `game_folder` | The game's folder, when chosen with **Locate game...**. Empty finds it through Steam. |
 | `monitor_index` | Which monitor to read when the game window is not found (1 is the main monitor). |
 | `button_pause_seconds` | Pause before each conversation choice. |
 | `ignored_button_labels` | Button labels that are never read. |
@@ -265,13 +290,25 @@ which writes `assets/app_icon.png` and `assets/app_icon.ico`.
 | `piper_voices.py` | The Piper voices offered, and downloading them the first time. |
 | `number_words.py` | Years and number ranges written as they are said. |
 | `game_saves.py` | The saved-game library: keeps several saves and puts the chosen one in the game's folder. |
-| `saves_tab.py` | The Game saves tab. |
+| `saves_tab.py`, `autosave_panel.py` | The Game saves tab, and its Autosave part. |
+| `autosave_mod.py`, `steam_game.py` | Installs the autosave mod, and finds the game's folder. |
+| `autosave_mod/` (C#) | The mod itself, which runs inside the game. |
 | `silence_trimmer.py` | Shortens the silence between sentences. |
 | `gui.py`, `single_instance.py` | The window; only one copy of the app runs at a time. |
 
+The finished mod is in `assets/autosave_mod`. Rebuilding it needs the .NET SDK and the installed game:
+
+```sh
+dotnet build autosave_mod -c Release -p:GameFolder="C:\path\to\Mansions of Madness"
+```
+
+The mod does not use BepInEx: with it, this game crashes every time it closes.
+
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The autosave mod is started by
+[Unity Doorstop](https://github.com/NeighTools/UnityDoorstop) (LGPL 2.1), which is not included in this repository: the app
+downloads it when you install autosave.
 
 ### Credits for the Piper voices
 

@@ -1,26 +1,39 @@
-"""The "Game saves" tab: a list of saved games, newest first. The one picked in the list is the one the game uses."""
+"""The "Game saves" tab: a list of saved games, newest first. The one picked in the list is the one the game uses.
+
+Each save can be opened with its arrow to show the earlier versions that autosave kept.
+"""
 from __future__ import annotations
 
 import logging
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Tuple
 
-from .game_saves import GameIsRunningError, GameSaveEntry, GameSaveLibrary, SaveLibraryError, format_save_date
+from .autosave_panel import AutosavePanel
+from .game_saves import (
+    GameIsRunningError, GameSaveEntry, GameSaveLibrary, SaveLibraryError, SaveVersion, format_save_date,
+    format_save_time,
+)
+from .settings import Settings
 
 LOGGER = logging.getLogger(__name__)
 
 IN_GAME_MARK = "\u2713"
 INTRO_TEXT = ("Pick the save the game should use. Close the game first, then pick a save and start the game again. "
-              "The game's progress is kept in the save it belongs to.")
+              "The game's progress is kept in the save it belongs to. The arrow shows a save's earlier versions.")
 INTRO_WRAP_PIXELS = 640
 LIST_ROWS = 10
+# Room for the arrow and the indent of the versions below a save.
+ARROW_COLUMN_WIDTH = 40
+# Row ids of versions are "save id/version id"; neither part contains the separator.
+VERSION_ROW_SEPARATOR = "/"
 COLUMNS = (("in_game", "Used", 50, tk.CENTER), ("name", "Name", 170, tk.W), ("scenario", "Scenario", 170, tk.W),
-           ("saved", "Last saved", 95, tk.W))
+           ("saved", "Last saved", 130, tk.W))
 
 
 class GameSavesTab(ttk.Frame):
-    def __init__(self, parent: tk.Misc, library: GameSaveLibrary, open_folder: Callable[..., None]) -> None:
+    def __init__(self, parent: tk.Misc, library: GameSaveLibrary, open_folder: Callable[..., None],
+                 settings: Settings, on_settings_changed: Callable[[], None]) -> None:
         super().__init__(parent, padding=12)
         self._library = library
         self._open_folder = open_folder
@@ -30,6 +43,8 @@ class GameSavesTab(ttk.Frame):
         self._message_text = tk.StringVar()
         # The buttons and messages come before the list, so they stay in view however tall the window is.
         ttk.Label(self, text=INTRO_TEXT, wraplength=INTRO_WRAP_PIXELS, justify=tk.LEFT).pack(anchor=tk.W)
+        self._autosave_panel = AutosavePanel(self, settings, on_settings_changed, self._message_text.set)
+        self._autosave_panel.pack(fill=tk.X, pady=(10, 0))
         self._build_buttons()
         ttk.Label(self, textvariable=self._message_text, wraplength=INTRO_WRAP_PIXELS, justify=tk.LEFT,
                   padding=(0, 6, 0, 0)).pack(anchor=tk.W)
@@ -37,6 +52,10 @@ class GameSavesTab(ttk.Frame):
 
     def refresh(self) -> None:
         """Reads the saves again, for example after playing, so the dates are up to date."""
+        self._autosave_panel.refresh()
+        self._refresh_list()
+
+    def _refresh_list(self) -> None:
         try:
             self._entries = self._library.list_saves()
         except (OSError, ValueError, KeyError) as error:
@@ -48,8 +67,9 @@ class GameSavesTab(ttk.Frame):
     def _build_save_list(self) -> ttk.Treeview:
         frame = ttk.Frame(self)
         frame.pack(fill=tk.BOTH, expand=True, pady=(6, 0))
-        save_list = ttk.Treeview(frame, columns=[column[0] for column in COLUMNS], show="headings",
+        save_list = ttk.Treeview(frame, columns=[column[0] for column in COLUMNS], show="tree headings",
                                  selectmode=tk.BROWSE, height=LIST_ROWS)
+        save_list.column("#0", width=ARROW_COLUMN_WIDTH, minwidth=ARROW_COLUMN_WIDTH, stretch=False)
         for column_id, heading, width, anchor in COLUMNS:
             save_list.heading(column_id, text=heading, anchor=anchor)
             save_list.column(column_id, width=width, minwidth=width // 2, anchor=anchor, stretch=column_id != "in_game")
@@ -57,40 +77,83 @@ class GameSavesTab(ttk.Frame):
         save_list.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         save_list.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        save_list.bind("<<TreeviewSelect>>", self._on_save_picked)
-        save_list.bind("<Double-1>", lambda _event: self._rename_picked_save())
+        save_list.bind("<<TreeviewSelect>>", self._on_row_picked)
+        save_list.bind("<Double-1>", self._on_double_click)
         return save_list
 
     def _build_buttons(self) -> None:
         buttons = ttk.Frame(self)
         buttons.pack(fill=tk.X, pady=(10, 0))
         ttk.Button(buttons, text="New save", command=self._create_new_save).pack(side=tk.LEFT)
-        ttk.Button(buttons, text="Rename", command=self._rename_picked_save).pack(side=tk.LEFT, padx=(6, 0))
-        ttk.Button(buttons, text="Delete", command=self._delete_picked_save).pack(side=tk.LEFT, padx=(6, 0))
+        self._rename_button = ttk.Button(buttons, text="Rename", command=self._rename_picked_save)
+        self._rename_button.pack(side=tk.LEFT, padx=(6, 0))
+        self._delete_button = ttk.Button(buttons, text="Delete", command=self._delete_picked_save)
+        self._delete_button.pack(side=tk.LEFT, padx=(6, 0))
+        self._restore_button = ttk.Button(buttons, text="Restore version", command=self._restore_picked_version)
+        self._restore_button.pack(side=tk.LEFT, padx=(6, 0))
         ttk.Button(buttons, text="Open saves folder",
                    command=lambda: self._open_folder(self._library.library_directory)).pack(side=tk.RIGHT)
 
     def _fill_list(self) -> None:
         self._is_filling_list = True
+        opened_save_ids = {row_id for row_id in self._save_list.get_children() if self._save_list.item(row_id, "open")}
+        picked_row_ids = self._save_list.selection()
         self._save_list.delete(*self._save_list.get_children())
         for entry in self._entries:
-            self._save_list.insert("", tk.END, iid=entry.save_id, values=(
+            self._save_list.insert("", tk.END, iid=entry.save_id, open=entry.save_id in opened_save_ids, values=(
                 IN_GAME_MARK if entry.is_in_game else "", entry.name, entry.scenario, format_save_date(entry.last_saved)))
-        in_game_entry = next((entry for entry in self._entries if entry.is_in_game), None)
-        if in_game_entry is not None:
-            self._save_list.selection_set(in_game_entry.save_id)
-            self._save_list.see(in_game_entry.save_id)
+            self._add_version_rows(entry)
+        self._select_row(picked_row_ids)
         # The selection event arrives after this method returns, so the flag is cleared after it.
         self.after_idle(self._finish_filling_list)
 
+    def _add_version_rows(self, entry: GameSaveEntry) -> None:
+        for version in entry.versions:
+            round_text = f"Round {version.round_number}" if version.round_number is not None else "Before a restore"
+            self._save_list.insert(entry.save_id, tk.END, iid=_version_row_id(entry, version), values=(
+                IN_GAME_MARK if version.is_current and entry.is_in_game else "", round_text, "",
+                format_save_time(version.saved)))
+
+    def _select_row(self, previously_picked_row_ids: Tuple[str, ...]) -> None:
+        """Keeps a picked version picked, because the list is read again whenever the window gets the focus."""
+        kept_row_id = next((row_id for row_id in previously_picked_row_ids
+                            if VERSION_ROW_SEPARATOR in row_id and self._save_list.exists(row_id)), None)
+        in_game_row_id = next((entry.save_id for entry in self._entries if entry.is_in_game), None)
+        row_id = kept_row_id or in_game_row_id
+        if row_id is not None:
+            self._save_list.selection_set(row_id)
+            if self._save_list.parent(row_id) == "" or self._save_list.item(self._save_list.parent(row_id), "open"):
+                # "see" also opens the save a version belongs to, so it is only used on visible rows.
+                self._save_list.see(row_id)
+        self._update_buttons()
+
     def _finish_filling_list(self) -> None:
         self._is_filling_list = False
+
+    def _update_buttons(self) -> None:
+        is_save_picked = self._picked_entry() is not None
+        self._rename_button.state(["!disabled" if is_save_picked else "disabled"])
+        self._delete_button.state(["!disabled" if is_save_picked else "disabled"])
+        self._restore_button.state(["!disabled" if self._picked_version() is not None else "disabled"])
+
+    def _picked_version(self) -> Optional[Tuple[GameSaveEntry, SaveVersion]]:
+        picked_ids = self._save_list.selection()
+        return next(((entry, version) for entry in self._entries for version in entry.versions
+                     if picked_ids and _version_row_id(entry, version) == picked_ids[0]), None)
 
     def _picked_entry(self) -> Optional[GameSaveEntry]:
         picked_ids = self._save_list.selection()
         return next((entry for entry in self._entries if picked_ids and entry.save_id == picked_ids[0]), None)
 
-    def _on_save_picked(self, _event: object) -> None:
+    def _on_double_click(self, event: tk.Event) -> Optional[str]:
+        if self._save_list.identify_element(event.x, event.y).endswith("indicator"):
+            return None
+        self._rename_picked_save()
+        # Without this, the double click would also open or close the save's list of versions.
+        return "break"
+
+    def _on_row_picked(self, _event: object) -> None:
+        self._update_buttons()
         picked_entry = self._picked_entry()
         if self._is_filling_list or picked_entry is None or picked_entry.is_in_game:
             return
@@ -103,6 +166,16 @@ class GameSavesTab(ttk.Frame):
             return
         self._run_library_action(lambda: self._library.create_new_save(name),
                                  "The game now uses the new, empty save. Start a new scenario in the game to fill it.")
+
+    def _restore_picked_version(self) -> None:
+        picked = self._picked_version()
+        if picked is None:
+            return
+        entry, version = picked
+        self._run_library_action(
+            lambda: self._library.restore_version(entry.save_id, version.version_id),
+            f'The game now uses "{entry.name}" as it was at {format_save_time(version.saved)}. Start the game and choose '
+            "Continue. What you had before is still in the list.")
 
     def _rename_picked_save(self) -> None:
         picked_entry = self._picked_entry()
@@ -136,4 +209,8 @@ class GameSavesTab(ttk.Frame):
         except OSError as error:
             LOGGER.error("Could not change the game saves: %s", error)
             self._message_text.set(f"Could not change the game saves: {error}")
-        self.refresh()
+        self._refresh_list()
+
+
+def _version_row_id(entry: GameSaveEntry, version: SaveVersion) -> str:
+    return f"{entry.save_id}{VERSION_ROW_SEPARATOR}{version.version_id}"
