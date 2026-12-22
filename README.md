@@ -82,8 +82,8 @@ The game keeps only one saved game. The **Game saves** tab lets you keep several
 - **Close the game first.** Then click a save in the list: the game's current progress is put back into the save it
   belongs to, and the save you clicked goes into the game. Start the game and choose Continue.
 - **New save** gives the game an empty save, so a new scenario you start in the game goes into it.
-- **Rename** (or double-click a save) gives it another name. **Delete** moves a save to the Recycle Bin; the save the
-  game uses cannot be deleted.
+- **Rename** (or double-click a save) gives it another name. **Delete** moves a save, or a single earlier version
+  of it, to the Recycle Bin; the save the game uses cannot be deleted, but its versions can.
 - The first time, the game's current save becomes the first entry, and a spare copy is kept in
   `original-game-save`. The saves live in `%LOCALAPPDATA%\mom-narrator\saves` (Linux: `~/.local/share/mom-narrator/saves`),
   which updating the app does not touch. **Open saves folder** opens it.

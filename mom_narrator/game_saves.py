@@ -324,18 +324,29 @@ class GameSaveLibrary:
         save = self._find_save(library, save_id)
         if save_id == library["active_save_id"]:
             raise SaveLibraryError("The save the game uses cannot be deleted; choose another save first")
-        self._remove_save_folder(save_id)
+        self._remove_folder(self._save_directory(save_id), save_id)
         library["saves"].remove(save)
         self._write_library(library)
 
-    def _remove_save_folder(self, save_id: str) -> None:
-        save_directory = self._save_directory(save_id)
-        if not save_directory.exists() or self._trash(save_directory):
+    def delete_version(self, save_id: str, version_id: str) -> None:
+        """The save itself stays as it is, also when it holds the same as the deleted version."""
+        library = self._load_library()
+        self._find_save(library, save_id)
+        is_in_game = save_id == library["active_save_id"]
+        version_directories = [folder for folder in self._version_directories(save_id, is_in_game)
+                               if folder.name == version_id]
+        if not version_directories:
+            raise SaveLibraryError("That version no longer exists")
+        for version_directory in version_directories:
+            self._remove_folder(version_directory, f"{save_id}-{version_id}")
+
+    def _remove_folder(self, folder: Path, name_when_kept: str) -> None:
+        if not folder.exists() or self._trash(folder):
             return
         # Without a trash, the folder is kept in "deleted" so it can still be brought back by hand.
         deleted_directory = self._library_directory / DELETED_FOLDER_NAME
         deleted_directory.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(save_directory), str(deleted_directory / f"{save_id}-{self._clock():%Y%m%d%H%M%S}"))
+        shutil.move(str(folder), str(deleted_directory / f"{name_when_kept}-{self._clock():%Y%m%d%H%M%S}"))
 
     def _refuse_while_game_runs(self) -> None:
         if self._check_game_running():

@@ -89,7 +89,7 @@ class GameSavesTab(ttk.Frame):
         ttk.Button(buttons, text="New save", command=self._create_new_save).pack(side=tk.LEFT)
         self._rename_button = ttk.Button(buttons, text="Rename", command=self._rename_picked_save)
         self._rename_button.pack(side=tk.LEFT, padx=(6, 0))
-        self._delete_button = ttk.Button(buttons, text="Delete", command=self._delete_picked_save)
+        self._delete_button = ttk.Button(buttons, text="Delete", command=self._delete_picked_row)
         self._delete_button.pack(side=tk.LEFT, padx=(6, 0))
         self._restore_button = ttk.Button(buttons, text="Restore version", command=self._restore_picked_version)
         self._restore_button.pack(side=tk.LEFT, padx=(6, 0))
@@ -134,8 +134,9 @@ class GameSavesTab(ttk.Frame):
     def _update_buttons(self) -> None:
         is_save_picked = self._picked_entry() is not None
         self._rename_button.state(["!disabled" if is_save_picked else "disabled"])
-        self._delete_button.state(["!disabled" if is_save_picked else "disabled"])
-        self._restore_button.state(["!disabled" if self._picked_version() is not None else "disabled"])
+        is_version_picked = self._picked_version() is not None
+        self._delete_button.state(["!disabled" if is_save_picked or is_version_picked else "disabled"])
+        self._restore_button.state(["!disabled" if is_version_picked else "disabled"])
 
     def _picked_version(self) -> Optional[Tuple[GameSaveEntry, SaveVersion]]:
         picked_ids = self._save_list.selection()
@@ -201,6 +202,21 @@ class GameSavesTab(ttk.Frame):
         if name is None:
             return
         self._run_library_action(lambda: self._library.rename(picked_entry.save_id, name), "")
+
+    def _delete_picked_row(self) -> None:
+        if self._picked_version() is not None:
+            self._delete_picked_version()
+        else:
+            self._delete_picked_save()
+
+    def _delete_picked_version(self) -> None:
+        entry, version = self._picked_version()
+        description = f'"{_describe_version(version)}" of "{entry.name}", saved {format_save_time(version.saved)}'
+        if not messagebox.askyesno("Delete version", f"Delete {description}? It goes to the Recycle Bin. "
+                                                     "The save itself and its other versions stay.", parent=self):
+            return
+        self._run_library_action(lambda: self._library.delete_version(entry.save_id, version.version_id),
+                                 f"{description}, was moved to the Recycle Bin.")
 
     def _delete_picked_save(self) -> None:
         picked_entry = self._picked_entry()

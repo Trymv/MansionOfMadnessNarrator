@@ -227,3 +227,25 @@ def test_a_game_played_after_an_empty_start_gets_its_own_entry(tmp_path):
     first = next(entry for entry in library.list_saves() if not entry.is_in_game)
     library.switch_to(first.save_id)
     assert game_progress(game_directory) == "eternity round 1"
+
+
+def test_deleting_a_version_keeps_the_save_and_its_other_versions(setup):
+    library, game_directory, _, trashed, tmp_path = setup
+    history = tmp_path / "Autosaves"
+    write_autosave(history, datetime(2026, 12, 21, 18, 20), "eternity round 2", 2)
+    current_id = write_autosave(history, datetime(2026, 12, 21, 18, 34), "eternity round 3", 3)
+    [entry] = library.list_saves()
+    library.delete_version(entry.save_id, current_id)
+    assert trashed == [history / current_id]
+    assert game_progress(game_directory) == "eternity round 3"
+    with pytest.raises(SaveLibraryError):
+        library.delete_version(entry.save_id, "2020-01-01_00-00-00")
+
+
+def test_a_version_of_a_save_that_is_not_in_the_game_can_be_deleted(setup):
+    library, _, _, trashed, tmp_path = setup
+    version_id = write_autosave(tmp_path / "Autosaves", datetime(2026, 12, 21, 18, 20), "eternity round 2", 2)
+    [first] = library.list_saves()
+    library.create_new_save("Second campaign")
+    library.delete_version(first.save_id, version_id)
+    assert trashed == [tmp_path / "saves" / first.save_id / "Autosaves" / version_id]
