@@ -38,6 +38,8 @@ def show_dialog(report_path: Path) -> None:
     import tkinter as tk
 
     root = tk.Tk()
+    # On Linux, Tk does not say which program its window belongs to, and the app then goes by the title.
+    root.title(f"{GAME_STAND_IN_PROGRAM} dialog")
     width, height = root.winfo_screenwidth(), root.winfo_screenheight()
     root.geometry(f"{width}x{height}+0+0")
     root.attributes("-topmost", True)
