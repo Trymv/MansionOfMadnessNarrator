@@ -146,8 +146,8 @@ class ScreenReadingPipeline:
 
 def build_key_filter(settings: Settings, window: NarratorWindow):
     def should_handle_keys() -> bool:
-        # While a new key is being chosen in the window, pressing it must not also read.
-        if window.is_choosing_key:
+        # While a new key is being chosen or a search is typed in the window, a letter must not also read.
+        if window.is_typing_or_choosing_key:
             return False
         if not settings.only_when_game_focused:
             return True

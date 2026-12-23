@@ -75,6 +75,14 @@ Tick **Auto read** in the window (off by default) to have new text read without 
 - The text is only recognised again when the screen changes, or every 3 seconds, so auto read uses little CPU
   while the screen is still.
 
+### Finding earlier text
+
+**What was read**, at the bottom of the window, lists the last 2000 sentences since the app was started. Type in its
+**Search** box to find one: every match is marked, starting at the newest. Press **Enter** or the up arrow for older matches,
+and **Shift+Enter** or the down arrow for newer ones. **Esc** clears the search. The reading keys do nothing while you type in
+the box; they work again when you click somewhere else or go back to the game. Older sessions are in `mom-narrator.log` in the
+settings folder.
+
 ## Game saves
 
 The game keeps only one saved game. The **Game saves** tab lets you keep several and pick the one the game uses:
@@ -311,6 +319,7 @@ which writes `assets/app_icon.png` and `assets/app_icon.ico`.
 | --- | --- |
 | `mom_narrator/app.py` | Wires everything together. |
 | `hotkeys.py` | Global keys (pynput). |
+| `read_text_panel.py` | The What was read list and its search bar. |
 | `scrollable_frame.py` | Lets the window's contents scroll when the window is too small. |
 | `key_dialog.py` | The popup that asks for a new key when a key is clicked in the window. |
 | `auto_reader.py` | Auto read: watches the screen and reads new, settled text. |

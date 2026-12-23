@@ -17,6 +17,7 @@ from .hotkeys import describe_hotkey
 from .key_dialog import KeyDialog
 from .paths import APP_ICON_ICO, APP_ICON_PNG
 from .piper_voices import piper_voices_for
+from .read_text_panel import ReadTextPanel
 from .saves_tab import GameSavesTab
 from .scrollable_frame import ScrollableFrame
 from .settings import (
@@ -30,7 +31,6 @@ WINDOW_TITLE = "MoM Narrator"
 # Where the Mac version of the game keeps its save is not known yet, so nothing may touch it.
 ARE_GAME_SAVES_SUPPORTED = sys.platform != "darwin"
 QUEUE_POLL_MILLISECONDS = 100
-MAXIMUM_LOG_LINES = 200
 # Narrow enough for small screens, wide enough that no setting's text is cut off.
 MINIMUM_WINDOW_WIDTH = 540
 MINIMUM_WINDOW_HEIGHT = 240
@@ -136,6 +136,11 @@ class NarratorWindow:
     def log_handler(self) -> logging.Handler:
         return QueueLogHandler(self._message_queue)
 
+    @property
+    def is_typing_or_choosing_key(self) -> bool:
+        """Letters pressed now are meant for the window, so they must not start or stop reading."""
+        return self.is_choosing_key or self._read_text_panel.is_typing_search
+
     def show_status(self, status: str) -> None:
         """Safe to call from any thread."""
         self._message_queue.put(("status", status))
@@ -172,7 +177,8 @@ class NarratorWindow:
         self._settings_frame = ttk.Frame(main_frame)
         self._settings_frame.pack(fill=tk.X)
         self._build_settings_widgets()
-        self._build_log(main_frame)
+        self._read_text_panel = ReadTextPanel(main_frame)
+        self._read_text_panel.pack(fill=tk.BOTH, expand=True, pady=(10, 0))
 
     def _add_saves_tab(self) -> None:
         self._saves_tab = GameSavesTab(self._tabs, GameSaveLibrary(get_save_library_directory(),
@@ -472,29 +478,11 @@ class NarratorWindow:
         picker.pack(side=tk.LEFT, padx=8)
         ttk.Button(row, text="Preview", command=lambda: self._preview(voice)).pack(side=tk.LEFT)
 
-    def _build_log(self, parent: ttk.Frame) -> None:
-        frame = ttk.LabelFrame(parent, text="What was read", padding=4)
-        frame.pack(fill=tk.BOTH, expand=True, pady=(10, 0))
-        self._log_text = tk.Text(frame, height=8, wrap=tk.WORD, state=tk.DISABLED)
-        log_scrollbar = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=self._log_text.yview)
-        self._log_text.configure(yscrollcommand=log_scrollbar.set)
-        log_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
-        self._log_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-
-    def _append_log_line(self, line: str) -> None:
-        self._log_text.configure(state=tk.NORMAL)
-        self._log_text.insert(tk.END, line + "\n")
-        line_count = int(self._log_text.index("end-1c").split(".")[0])
-        if line_count > MAXIMUM_LOG_LINES:
-            self._log_text.delete("1.0", f"{line_count - MAXIMUM_LOG_LINES}.0")
-        self._log_text.see(tk.END)
-        self._log_text.configure(state=tk.DISABLED)
-
     def _process_queued_messages(self) -> None:
         while not self._message_queue.empty():
             message_type, text = self._message_queue.get_nowait()
             if message_type == "status":
                 self._status_text.set(text)
             else:
-                self._append_log_line(text)
+                self._read_text_panel.append_line(text)
         self.root.after(QUEUE_POLL_MILLISECONDS, self._process_queued_messages)
