@@ -185,7 +185,7 @@ The automatic tests start the Mac version and let it read a test dialog, but nob
 have a Mac and the game, please try the [checklist](docs/mac-checklist.md) and tell how it went.
 
 1. Install **Python 3.12** with the [macOS installer from python.org](https://www.python.org/downloads/release/python-31210/).
-   Newer versions do not work yet, because the text recognition does not support them.
+   On a Mac, newer versions are not supported yet.
 2. Download and unzip MoM Narrator. Open **Terminal**, type `sh` and a space, drag `run_macos.sh` from the unzipped folder
    into the Terminal window, and press Enter. The first time takes a few minutes.
 3. macOS asks for two permissions: **Screen Recording**, to see the game's text, and **Input Monitoring**, so the keys work
@@ -202,7 +202,7 @@ Mac notes:
 
 ### Manual install (any system)
 
-Use Python 3.9 to 3.14:
+Use Python 3.9 to 3.14 (3.10 to 3.12 on a Mac):
 
 ```sh
 python -m venv .venv

@@ -15,7 +15,7 @@ INSTALLED_REQUIREMENTS="$VENV_DIR/requirements.installed.txt"
 LAUNCHER="$HOME/Desktop/MoM Narrator.command"
 PYTHON_DOWNLOAD_PAGE="https://www.python.org/downloads/release/python-31210/"
 
-# The text recognition does not support Python 3.13 or newer, and the Tk 8.5 in Apple's own Python cannot draw the window.
+# onnxruntime has nothing for Python 3.14 on Intel Macs, 3.12 is the newest one tested on a Mac, and the Tk 8.5 in Apple's own Python cannot draw the window.
 is_usable_python() {
     "$1" -c 'import sys, tkinter; sys.exit(0 if (3, 10) <= sys.version_info[:2] <= (3, 12) and tkinter.TkVersion >= 8.6 else 1)' >/dev/null 2>&1
 }

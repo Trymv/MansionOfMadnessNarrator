@@ -27,7 +27,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          # The newest Python that each installer accepts.
+          python-version: ${{ startsWith(matrix.system, 'macos') && '3.12' || '3.14' }}
       - name: Install what Linux needs
         if: runner.os == 'Linux'
         run: |
