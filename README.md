@@ -37,8 +37,7 @@ To change a key, click it in the **Keys** list in the window, press the new key 
 **Cancel** to keep the old one). A key can be a letter, a digit, or Shift and a letter. On Windows, the digits on the number
 pad are keys of their own (**Num 2** is not **2**; Num Lock must be on), so a mouse button that sends one works too. If the new key is
 already used for something else, the two swap. The change works at once. **Restore default keys** puts
-all keys back. Click the **Keys** heading to fold the list up to one line (and again to open it); the
-window remembers which.
+all keys back.
 
 By default keys only work while the game window (or the MoM Narrator window) has focus, so typing
 in other programs does not trigger anything. Auto read also pauses while another window is in front (the
@@ -253,6 +252,9 @@ installed, a female voice with a lowered pitch is used for the man's voice.
 
 ## Settings
 
+Click the heading **Keys**, **Settings** or **Voices** to fold that section up to one line, and again to open it; the window
+remembers which. With all three folded up, **What was read** gets the rest of the window.
+
 The window has the common settings. On a small screen it opens no taller than the screen, and a scroll bar
 appears whenever the window is too small to show everything (the mouse wheel scrolls it too; over
 **What was read**, the wheel scrolls that list instead). **Reset settings...** puts every setting except the keys back to its
@@ -275,7 +277,7 @@ default after asking you to confirm; the keys have their own **Restore default k
 | `sentence_pause_seconds` | Change to the pause between sentences (also in the window). 0 is the voice's own pause, above 0 adds silence, below 0 (down to -1) trims the silence the voice leaves between sentences. |
 | `system_female_voice`, `system_male_voice` | Part of an offline voice's name, such as `Zira` or `George`. Empty picks one automatically. |
 | `game_window_title` | Part of the game's window title, used to find the game window when its program cannot be found out (the game is normally recognised by its program, `Mansions of Madness.exe`). |
-| `is_keys_list_shown` | `false` when the Keys list is folded up to one line. |
+| `is_keys_list_shown`, `is_settings_list_shown`, `is_voices_list_shown` | `false` when that section of the window is folded up to one line. |
 | `autosave_enabled`, `autosave_minutes`, `autosaves_to_keep` | Autosave on or off, minutes between autosaves and how many to keep (also in the window). |
 | `game_folder` | The game's folder, when chosen with **Locate game...**. Empty finds it through Steam. |
 | `monitor_index` | Which monitor to read when the game window is not found (1 is the main monitor). |

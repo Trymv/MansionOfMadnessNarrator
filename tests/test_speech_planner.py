@@ -221,6 +221,14 @@ def test_reset_to_defaults_changes_the_same_settings_object_but_keeps_the_keys()
     assert settings == Settings()
 
 
+def test_reset_to_defaults_keeps_folded_sections_folded():
+    settings = Settings(is_keys_list_shown=False, is_voices_list_shown=False, volume_percent=40)
+    reset_to_defaults(settings)
+    assert (settings.is_keys_list_shown, settings.is_settings_list_shown, settings.is_voices_list_shown) == (
+        False, True, False)
+    assert settings.volume_percent == 100
+
+
 def test_restoring_default_keys_leaves_other_settings():
     settings = settings_from_dictionary({"volume_percent": 40, "hotkeys": {"read_male": "n", "stop": "x"}})
     reset_hotkeys_to_defaults(settings)

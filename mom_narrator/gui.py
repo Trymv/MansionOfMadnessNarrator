@@ -16,7 +16,7 @@ from .game_saves import GameSaveLibrary, get_game_save_directory, get_save_libra
 from .hotkeys import describe_hotkey
 from .key_dialog import KeyDialog
 from .paths import APP_ICON_ICO, APP_ICON_PNG
-from .piper_voices import piper_voices_for
+from .piper_voices import describe_piper_voice, piper_voices_for
 from .read_text_panel import ReadTextPanel
 from .saves_tab import GameSavesTab
 from .scrollable_frame import ScrollableFrame
@@ -37,6 +37,8 @@ MINIMUM_WINDOW_WIDTH = 540
 MINIMUM_WINDOW_HEIGHT = 240
 # Room left for the taskbar and title bar when the window first opens on a small screen.
 SCREEN_HEIGHT_RESERVED_PIXELS = 140
+# With every section folded up, the window still opens with room to look through "What was read".
+MINIMUM_OPENING_HEIGHT = 600
 SLIDER_LABEL_WIDTH = 14
 KEY_BUTTON_WIDTH = 8
 # In the order shown in the Keys list.
@@ -73,6 +75,18 @@ class SliderSetting:
     maximum: float
     step: float
     value_format: str
+
+
+@dataclass
+class FoldableSection:
+    title: str
+    # The yes/no setting that remembers whether the section is open.
+    setting_name: str
+    build_contents: Callable[[ttk.LabelFrame], None]
+    # The one line shown while the section is folded up.
+    describe: Callable[[], str]
+    # Shown after the title while the section is open.
+    hint: str = ""
 
 
 LOGGER = logging.getLogger(__name__)
@@ -194,11 +208,12 @@ class NarratorWindow:
             self._saves_tab.refresh()
 
     def _fit_window_to_screen(self) -> None:
-        self._scroll_area.fit_to_content(self.root.winfo_screenheight() - SCREEN_HEIGHT_RESERVED_PIXELS)
+        self._scroll_area.fit_to_content(MINIMUM_OPENING_HEIGHT, self.root.winfo_screenheight() - SCREEN_HEIGHT_RESERVED_PIXELS)
 
     def _build_settings_widgets(self) -> None:
         self._build_hotkey_list(self._settings_frame)
         self._build_options(self._settings_frame)
+        self._build_voice_options(self._settings_frame)
 
     def _save_and_rebuild_settings_widgets(self) -> None:
         """Saves the settings and rebuilds every control, so each shows a value changed in code."""
@@ -256,36 +271,37 @@ class NarratorWindow:
         KeyDialog(self.root, action_name, KEY_ACTION_DESCRIPTIONS, self._settings.hotkeys,
                   on_chosen=apply_key, on_closed=stop_choosing)
 
-    def _toggle_keys_list(self, _event: Optional[tk.Event] = None) -> None:
-        self._settings.is_keys_list_shown = not self._settings.is_keys_list_shown
-        self._save_and_rebuild_settings_widgets()
+    def _build_foldable_section(self, parent: ttk.Frame, section: FoldableSection) -> None:
+        """A framed section whose title folds it up to a one-line summary, or opens it, when clicked."""
+        is_shown = getattr(self._settings, section.setting_name)
 
-    def _build_keys_heading(self, parent: ttk.Frame) -> ttk.Label:
-        """The Keys frame's title, which folds the list up or opens it when clicked."""
-        if self._settings.is_keys_list_shown:
-            heading_text = f"{UNFOLDED_ARROW} Keys (click a key to change it)"
-        else:
-            heading_text = f"{FOLDED_ARROW} Keys (click to show)"
+        def toggle(_event: tk.Event) -> None:
+            setattr(self._settings, section.setting_name, not is_shown)
+            self._save_and_rebuild_settings_widgets()
+
+        heading_text = (f"{UNFOLDED_ARROW} {section.title}{section.hint}" if is_shown
+                        else f"{FOLDED_ARROW} {section.title} (click to show)")
         heading = ttk.Label(parent, text=heading_text, cursor="hand2")
-        heading.bind("<Button-1>", self._toggle_keys_list)
-        return heading
+        heading.bind("<Button-1>", toggle)
+        frame = ttk.LabelFrame(parent, labelwidget=heading, padding=8)
+        frame.pack(fill=tk.X, pady=(10, 0))
+        if is_shown:
+            section.build_contents(frame)
+        else:
+            summary_label = ttk.Label(frame, text=section.describe(), foreground="gray", cursor="hand2")
+            summary_label.pack(anchor=tk.W)
+            summary_label.bind("<Button-1>", toggle)
 
     def _build_hotkey_list(self, parent: ttk.Frame) -> None:
-        frame = ttk.LabelFrame(parent, labelwidget=self._build_keys_heading(parent), padding=8)
-        frame.pack(fill=tk.X, pady=(10, 0))
-        if self._settings.is_keys_list_shown:
-            self._build_hotkey_rows(frame)
-        else:
-            self._build_folded_hotkey_summary(frame)
+        self._build_foldable_section(parent, FoldableSection(
+            "Keys", "is_keys_list_shown", self._build_hotkey_rows, self._describe_hotkeys,
+            hint=" (click a key to change it)"))
 
-    def _build_folded_hotkey_summary(self, frame: ttk.LabelFrame) -> None:
-        summary = ", ".join(
+    def _describe_hotkeys(self) -> str:
+        return ", ".join(
             f"{describe_hotkey(getattr(self._settings.hotkeys, action_name))} {short_name}"
             for action_name, short_name in KEY_SHORT_NAMES.items()
         )
-        summary_label = ttk.Label(frame, text=summary, foreground="gray", cursor="hand2")
-        summary_label.pack(anchor=tk.W)
-        summary_label.bind("<Button-1>", self._toggle_keys_list)
 
     def _build_hotkey_rows(self, frame: ttk.LabelFrame) -> None:
         for row_index, (action_name, description) in enumerate(KEY_ACTION_DESCRIPTIONS.items()):
@@ -401,8 +417,15 @@ class NarratorWindow:
         ))
 
     def _build_options(self, parent: ttk.Frame) -> None:
-        frame = ttk.LabelFrame(parent, text="Settings", padding=8)
-        frame.pack(fill=tk.X, pady=(10, 0))
+        self._build_foldable_section(parent, FoldableSection(
+            "Settings", "is_settings_list_shown", self._build_option_rows, self._describe_options))
+
+    def _describe_options(self) -> str:
+        auto_read = "on" if self._settings.auto_read_new_text else "off"
+        return (f"Volume {self._settings.volume_percent}%, auto read {auto_read}, "
+                f"default voice {self._settings.auto_narrator_voice}, speed {self._settings.speech_rate_percent:+d}%")
+
+    def _build_option_rows(self, frame: ttk.LabelFrame) -> None:
         self._add_slider(frame, SliderSetting("Volume", "volume_percent",
                                               minimum=0, maximum=100, step=5, value_format="{:d}%"))
         self._add_checkbox(frame, "Read placement", "read_placement")
@@ -429,11 +452,24 @@ class NarratorWindow:
                    command=lambda: open_folder(self._settings_directory)).pack(side=tk.LEFT)
         ttk.Button(button_row, text="Reset settings...",
                    command=self._confirm_and_reset_settings).pack(side=tk.RIGHT)
-        self._build_voice_options(parent)
 
     def _build_voice_options(self, parent: ttk.Frame) -> None:
-        frame = ttk.LabelFrame(parent, text="Voices", padding=8)
-        frame.pack(fill=tk.X, pady=(10, 0))
+        self._build_foldable_section(parent, FoldableSection(
+            "Voices", "is_voices_list_shown", self._build_voice_rows, self._describe_voices))
+
+    def _describe_voices(self) -> str:
+        engine = self._settings.tts_engine
+        engine_label = next((label for label, value in ENGINE_CHOICES if value == engine), engine)
+        if engine == TTS_ENGINE_ONLINE:
+            voices = [describe_voice(self._settings.edge_male_voice), describe_voice(self._settings.edge_female_voice)]
+        elif engine == TTS_ENGINE_PIPER:
+            voices = [describe_piper_voice(self._settings.piper_male_voice),
+                      describe_piper_voice(self._settings.piper_female_voice)]
+        else:
+            voices = []
+        return ": ".join([engine_label, ", ".join(voices)] if voices else [engine_label])
+
+    def _build_voice_rows(self, frame: ttk.LabelFrame) -> None:
         ttk.Label(frame, text="Voice type:").pack(anchor=tk.W)
         self._build_engine_choice(frame)
         self._engine_voices_frame = ttk.Frame(frame)

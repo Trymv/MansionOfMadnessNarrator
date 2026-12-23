@@ -28,11 +28,11 @@ class ScrollableFrame(ttk.Frame):
         self._canvas.bind("<Configure>", self._fit_content_to_view)
         self._bind_mouse_wheel()
 
-    def fit_to_content(self, maximum_height: int) -> None:
-        """Asks for enough room to show everything, but no taller than maximum_height."""
+    def fit_to_content(self, minimum_height: int, maximum_height: int) -> None:
+        """Asks for enough room to show everything, within these limits. The maximum counts most."""
         self.update_idletasks()
         self._canvas.configure(width=self.content.winfo_reqwidth(),
-                               height=min(self.content.winfo_reqheight(), maximum_height))
+                               height=min(max(self.content.winfo_reqheight(), minimum_height), maximum_height))
 
     def _is_content_taller_than_view(self) -> bool:
         return self.content.winfo_reqheight() > self._canvas.winfo_height()

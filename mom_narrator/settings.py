@@ -137,8 +137,10 @@ class Settings:
     autosaves_to_keep: int = DEFAULT_AUTOSAVES_TO_KEEP
     # Only set when the user pointed out the game's folder; empty finds it through Steam.
     game_folder: str = ""
-    # False when the Keys list in the window is folded up to one line.
+    # False when that section of the window is folded up to one line.
     is_keys_list_shown: bool = True
+    is_settings_list_shown: bool = True
+    is_voices_list_shown: bool = True
     hotkeys: HotkeySettings = field(default_factory=HotkeySettings)
 
 
@@ -176,14 +178,20 @@ def settings_from_dictionary(values: Dict[str, Any]) -> Settings:
     return settings
 
 
+# The keys have their own reset; the others are not settings that the user would call wrong.
+SETTINGS_KEPT_BY_RESET = {
+    "hotkeys", "game_folder", "is_keys_list_shown", "is_settings_list_shown", "is_voices_list_shown",
+}
+
+
 def reset_to_defaults(settings: Settings) -> None:
-    """Resets every setting except the keys, which have their own reset, and where the game is installed.
+    """Resets every setting except the keys, where the game is installed, and which sections are folded up.
 
     Changes the settings object in place, because the rest of the app holds and reads this same object.
     """
     default_settings = Settings()
     for settings_field in fields(Settings):
-        if settings_field.name not in ("hotkeys", "game_folder"):
+        if settings_field.name not in SETTINGS_KEPT_BY_RESET:
             setattr(settings, settings_field.name, getattr(default_settings, settings_field.name))
 
 
