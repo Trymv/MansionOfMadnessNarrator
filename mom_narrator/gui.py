@@ -42,7 +42,7 @@ KEY_BUTTON_WIDTH = 8
 KEY_ACTION_DESCRIPTIONS = {
     "read_female": "Read with a woman's voice",
     "read_male": "Read with a man's voice",
-    "read_auto": "Read default",
+    "read_auto": "Read default (pass part at a check)",
     "read_fail": "Fail part at a pass/fail check",
     "read_both_check_parts": "Both parts at a check (one player passes, another fails)",
     "pause": "Pause / resume",
