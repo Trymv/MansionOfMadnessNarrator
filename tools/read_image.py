@@ -17,7 +17,6 @@ from mom_narrator.icon_detector import load_icon_templates  # noqa: E402
 from mom_narrator.ocr_engine import OcrEngine  # noqa: E402
 from mom_narrator.paths import ICON_DIRECTORY  # noqa: E402
 from mom_narrator.screen_text import ScreenTextReader  # noqa: E402
-from mom_narrator.settings import DEFAULT_IGNORED_BUTTON_LABELS  # noqa: E402
 from mom_narrator.speech_planner import ReadingMode, SpeechOptions, plan_speech, resolve_voice  # noqa: E402
 
 
@@ -34,7 +33,7 @@ def print_reading_plan(reader: ScreenTextReader, screenshot_path: Path, should_r
     print(f"===== {screenshot_path.name}")
     print(f"  main text: {screen_text.main_text}")
     print(f"  buttons:   {screen_text.button_labels}")
-    options = SpeechOptions(should_read_placement, list(DEFAULT_IGNORED_BUTTON_LABELS), comma_pause_seconds=0.3)
+    options = SpeechOptions(should_read_placement, comma_pause_seconds=0.3)
     segments = plan_speech(screen_text, options)
     for segment in segments:
         voice = resolve_voice(segment, ReadingMode.AUTO).value

@@ -7,12 +7,14 @@ States:
     PAUSED    -> pause resumes in the same voice; a read key resumes in that key's voice; stop stops.
     AWAITING_CHECK -> reading reached a pass/fail check: the auto-read key (R) reads the pass part,
                  the fail key (F) reads the fail part, stop stops. Both use the voice reading started with.
+The buttons key (T) reads the buttons on screen from IDLE, or from AWAITING_CHECK, which it then returns to.
 Pausing in the middle of a sentence restarts that sentence when reading resumes.
 """
 from __future__ import annotations
 
 import logging
 import threading
+from dataclasses import dataclass
 from concurrent.futures import Future, ThreadPoolExecutor
 from enum import Enum
 from typing import Callable, Dict, Hashable, Iterable, List, Optional, Set, Tuple
@@ -47,6 +49,14 @@ class ReaderState(Enum):
     AWAITING_CHECK = "Pass/fail check"
 
 
+@dataclass
+class _WaitingCheck:
+    """A pass/fail check that waits for its outcome while the buttons are read."""
+    segments: List[SpeechSegment]
+    end_index: int
+    mode: ReadingMode
+
+
 def _first_index_of_part(segments: List[SpeechSegment], part: CheckPart, start_index: int = 0) -> int:
     """The index of the first segment of this check part, or len(segments) if there is none."""
     return next((index for index in range(start_index, len(segments)) if segments[index].check_part == part),
@@ -70,11 +80,16 @@ class ReaderController:
                  on_status_changed: Callable[[str], None],
                  get_auto_narrator_voice: Callable[[], Voice] = lambda: Voice.MALE,
                  get_volume: Callable[[], float] = lambda: 1.0,
-                 get_voice_settings: Callable[[], Hashable] = lambda: None) -> None:
+                 get_voice_settings: Callable[[], Hashable] = lambda: None,
+                 capture_button_segments: Callable[[], List[SpeechSegment]] = lambda: [],
+                 describe_check_keys: Callable[[], str] = lambda: "") -> None:
         self._get_auto_narrator_voice = get_auto_narrator_voice
         self._get_voice_settings = get_voice_settings
         self._get_volume = get_volume
         self._capture_segments = capture_segments
+        self._capture_button_segments = capture_button_segments
+        self._describe_check_keys = describe_check_keys
+        self._waiting_check: Optional[_WaitingCheck] = None
         self._synthesize = synthesize
         self._on_status_changed = on_status_changed
         self._lock = threading.RLock()
@@ -131,11 +146,20 @@ class ReaderController:
     def request_reading(self, mode: ReadingMode) -> None:
         with self._lock:
             if self._state == ReaderState.IDLE:
-                self._start_capture(mode)
+                self._start_capture(mode, self._capture_segments)
             elif self._state == ReaderState.PAUSED:
                 self._start_playback(mode)
             elif self._state == ReaderState.AWAITING_CHECK and mode == ReadingMode.AUTO:
                 self._start_check_part(CheckPart.PASS)
+
+    def read_buttons(self) -> None:
+        """Reads the buttons on screen. A pass/fail check that waits for its outcome still waits afterwards."""
+        with self._lock:
+            if self._state == ReaderState.AWAITING_CHECK:
+                self._waiting_check = _WaitingCheck(self._segments, self._end_index, self._mode)
+            elif self._state != ReaderState.IDLE:
+                return
+            self._start_capture(ReadingMode.AUTO, self._capture_button_segments)
 
     def read_fail_part(self) -> None:
         with self._lock:
@@ -192,6 +216,7 @@ class ReaderController:
         self._segment_index = 0
         self._end_index = 0
         self._check_part_being_read = CheckPart.NONE
+        self._waiting_check = None
 
     def _load_segments(self, segments: List[SpeechSegment]) -> None:
         """Reading stops at the first pass/fail check, if there is one. Audio already made or being made for
@@ -215,15 +240,16 @@ class ReaderController:
         self._state = state
         self._on_status_changed(state.value + (f": {detail}" if detail else ""))
 
-    def _start_capture(self, mode: ReadingMode) -> None:
+    def _start_capture(self, mode: ReadingMode, capture_segments: Callable[[], List[SpeechSegment]]) -> None:
         self._generation += 1
         self._mode = mode
         self._set_state(ReaderState.CAPTURING)
-        self._capture_executor.submit(self._capture_and_start_reading, self._generation)
+        self._capture_executor.submit(self._capture_and_start_reading, self._generation, capture_segments)
 
-    def _capture_and_start_reading(self, generation: int) -> None:
+    def _capture_and_start_reading(self, generation: int,
+                                   capture_segments: Callable[[], List[SpeechSegment]]) -> None:
         try:
-            segments = self._capture_segments()
+            segments = capture_segments()
         except Exception:  # keep the app alive whatever OCR or screen capture throws
             LOGGER.exception("Reading the screen failed")
             segments = []
@@ -233,8 +259,10 @@ class ReaderController:
             self._load_segments(segments)
             if segments:
                 self._start_playback(self._mode)
+            elif self._waiting_check is not None:
+                self._return_to_waiting_check()
             else:
-                self._set_state(ReaderState.IDLE, "no text found")
+                self._set_state(ReaderState.IDLE, "nothing found to read")
 
     def _start_playback(self, mode: ReadingMode) -> None:
         self._generation += 1
@@ -350,8 +378,21 @@ class ReaderController:
         is_stopped_at_check = (self._check_part_being_read == CheckPart.NONE
                                and self._end_index < len(self._segments))
         if is_stopped_at_check:
-            self._prefetch_check_parts()
-            self._set_state(ReaderState.AWAITING_CHECK, "R = pass, F = fail, S = stop")
+            self._wait_at_check()
+        elif self._waiting_check is not None:
+            self._return_to_waiting_check()
         else:
             self._clear_segments()
             self._set_state(ReaderState.IDLE, "finished")
+
+    def _wait_at_check(self) -> None:
+        self._prefetch_check_parts()
+        self._set_state(ReaderState.AWAITING_CHECK, self._describe_check_keys())
+
+    def _return_to_waiting_check(self) -> None:
+        check = self._waiting_check
+        self._load_segments(check.segments)
+        self._segment_index = check.end_index
+        self._mode = check.mode
+        self._waiting_check = None
+        self._wait_at_check()

@@ -288,3 +288,46 @@ def test_preview_after_a_voice_change_makes_the_sentence_again_with_the_new_voic
     controller.preview_voice(Voice.MALE, "sample")
     wait_until(lambda: controller.state == ReaderState.IDLE and len(player.finished) == 2)
     assert synthesized_texts == ["sample", "sample"]
+
+
+def make_controller_with_buttons(segments, buttons, statuses):
+    return ReaderController(lambda: list(segments), make_synthesize(), statuses.append,
+                            capture_button_segments=lambda: [SpeechSegment(text, Speaker.CHOICE) for text in buttons],
+                            describe_check_keys=lambda: "R = pass")
+
+
+def test_the_buttons_key_reads_only_the_buttons_and_does_nothing_while_reading(player):
+    controller = make_controller_with_buttons([SpeechSegment("one", Speaker.NARRATOR)], ["Lift it."], [])
+    controller.request_reading(ReadingMode.MALE)
+    wait_until(lambda: player.started)
+    controller.read_buttons()
+    wait_until(lambda: controller.state == ReaderState.IDLE)
+    assert player.finished == ["one:male"]
+    controller.read_buttons()
+    wait_until(lambda: controller.state == ReaderState.IDLE and len(player.finished) == 2)
+    assert player.finished[1] == "Lift it.:male"
+
+
+@pytest.mark.parametrize("buttons, spoken_buttons", [(["Lift it."], ["Lift it.:male"]), ([], [])])
+def test_a_check_still_waits_after_its_buttons_were_read(player, buttons, spoken_buttons):
+    statuses = []
+    controller = make_controller_with_buttons(make_check_segments(), buttons, statuses)
+    controller.request_reading(ReadingMode.FEMALE)
+    wait_until(lambda: controller.state == ReaderState.AWAITING_CHECK)
+    controller.read_buttons()
+    wait_until(lambda: controller.state == ReaderState.AWAITING_CHECK)
+    assert statuses[-1] == "Pass/fail check: R = pass"
+    controller.read_fail_part()
+    wait_until(lambda: controller.state == ReaderState.IDLE)
+    assert player.finished == ["intro:female", *spoken_buttons, "fail one:female", "flip:female", "choice:female"]
+
+
+def test_stopping_while_buttons_are_read_also_ends_the_waiting_check(player):
+    controller = make_controller_with_buttons(make_check_segments(), ["Lift it."], [])
+    controller.request_reading(ReadingMode.MALE)
+    wait_until(lambda: controller.state == ReaderState.AWAITING_CHECK)
+    controller.read_buttons()
+    wait_until(lambda: len(player.started) == 2)
+    controller.stop()
+    time.sleep(0.1)
+    assert controller.state == ReaderState.IDLE

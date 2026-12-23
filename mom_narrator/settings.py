@@ -13,12 +13,6 @@ LOGGER = logging.getLogger(__name__)
 
 SETTINGS_FILE_NAME = "settings.json"
 
-DEFAULT_IGNORED_BUTTON_LABELS = [
-    "continue", "cancel", "search", "reveal", "explore", "attack", "evade",
-    "ok", "okay", "close", "confirm", "back", "done", "next", "resolve",
-    "trade", "interact", "use", "end phase", "accept", "decline",
-]
-
 # How often auto read looks at the screen. Below about 0.3 s it gains little, because reading the text
 # takes 0.3-0.8 s by itself, and it uses more processor time while the screen is changing.
 DEFAULT_AUTO_READ_CHECK_SECONDS = 0.4
@@ -48,6 +42,7 @@ class HotkeySettings:
     stop: str = "c"
     # Also chooses the pass part of a pass/fail check.
     read_auto: str = "r"
+    read_buttons: str = "t"
     read_fail: str = "f"
     # At a pass/fail check: the pass part, then the fail part (one player passed, another failed).
     read_both_check_parts: str = "shift+r"
@@ -58,6 +53,8 @@ CURRENT_SETTINGS_VERSION = 5
 VOICE_DEFAULTS_CHANGED_IN_VERSION = 3
 STOP_KEY_CHANGED_IN_VERSION = 5
 OLD_STOP_KEY = "s"
+# For a user who already gave the new buttons key's default to something else.
+SPARE_BUTTONS_KEYS = ("shift+t", "y", "shift+y", "u", "shift+u", "i", "o", "h")
 DEFAULT_FEMALE_VOICE = "en-US-MichelleNeural"
 DEFAULT_MALE_VOICE = "en-US-BrianNeural"
 # The voice types (tts_engine values).
@@ -142,7 +139,6 @@ class Settings:
     game_folder: str = ""
     # False when the Keys list in the window is folded up to one line.
     is_keys_list_shown: bool = True
-    ignored_button_labels: List[str] = field(default_factory=lambda: list(DEFAULT_IGNORED_BUTTON_LABELS))
     hotkeys: HotkeySettings = field(default_factory=HotkeySettings)
 
 
@@ -160,12 +156,21 @@ def _upgrade_old_settings(settings: Settings) -> None:
     settings.settings_version = CURRENT_SETTINGS_VERSION
 
 
+def _load_hotkeys(saved_hotkeys: Dict[str, Any]) -> HotkeySettings:
+    hotkeys = HotkeySettings(**_keep_known_keys(saved_hotkeys, HotkeySettings))
+    if "read_buttons" not in saved_hotkeys:
+        # Settings from before the buttons key: the keys the user chose themselves go first.
+        used_keys = {key for action_name, key in vars(hotkeys).items() if action_name != "read_buttons"}
+        hotkeys.read_buttons = next(key for key in (HotkeySettings.read_buttons, *SPARE_BUTTONS_KEYS) if key not in used_keys)
+    return hotkeys
+
+
 def settings_from_dictionary(values: Dict[str, Any]) -> Settings:
     settings_values = _keep_known_keys(values, Settings)
     hotkey_values = settings_values.pop("hotkeys", {}) or {}
     settings_values.setdefault("settings_version", 1)
     settings = Settings(**settings_values)
-    settings.hotkeys = HotkeySettings(**_keep_known_keys(hotkey_values, HotkeySettings))
+    settings.hotkeys = _load_hotkeys(hotkey_values)
     if settings.settings_version < CURRENT_SETTINGS_VERSION:
         _upgrade_old_settings(settings)
     return settings

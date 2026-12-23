@@ -14,6 +14,7 @@ It takes a screenshot, finds the dialog text with offline OCR, and speaks it wit
 | **G** | Read with a woman's voice. Pressing it again while reading does nothing. |
 | **B** | Read with a man's voice. Pressing it again while reading does nothing. |
 | **R** | Read with the default voice: a man's, or a woman's if you choose that under **Default read voice** in the window. Quoted speech uses a woman's voice when the text says a woman or girl is speaking, and a man's when it says a man is; otherwise the chosen voice. |
+| **T** | Read the buttons on screen, in the default voice. Buttons are never read by themselves. |
 | **P** | Pause. Press **P** again to resume with the same voice, or **G**, **B** or **R** to resume with that voice instead. A sentence that was cut off starts again from its beginning. |
 | **C** | Cancel (stop). The next read takes a new screenshot and starts from the beginning. (Not S: the game uses S to move around.) |
 | **F** | At a pass/fail check: read only the "If you fail..." part (see below). |
@@ -132,10 +133,9 @@ saves every few minutes while you play and keeps the earlier versions, so you ca
   Tick **Read placement** in the window to read them. Placing an item ("Place the Knife Common Item as
   indicated.") is always read; the rules reminder after it ("An investigator can pick up an Item ...") is
   only read with **Read placement** on.
-- Buttons are only read in conversations, that is when the text or a choice has quoted speech. Conversation
-  choices (like *"Are you okay?"* / *"Where is Mr. Vanderbilt?"* / *Ignore him.*) are read after the text,
-  with a short pause before each one. Other buttons, such as monster attack outcomes or an item's *Read.*, are
-  not read, and *Continue*, *Cancel*, *Search*, *Reveal* and similar are never read.
+- Buttons are not read with the text. Press **T** to hear all buttons on screen, for example the choices in a conversation,
+  with a short pause between them. T does nothing while something is being read. At a pass/fail check you can press it
+  before you choose: the check still waits for **R** or **F** afterwards.
 - Skill icons inside the text are read by name, for example "Suffer 2 Damage (Agility negates)", after a pause
   as long as a full stop. The tile-set icon after tile names is recognised and skipped. A bonus after an icon,
   as in "(Lore +1)", is read as "Lore plus 1".
@@ -260,7 +260,7 @@ default after asking you to confirm; the keys have their own **Restore default k
 
 | Setting | Meaning |
 | --- | --- |
-| `hotkeys` | The seven keys (also in the window): a letter or digit (`"r"`, `"1"`), a number pad digit on Windows (`"num1"`) or a letter with Shift (`"shift+r"`). A letter pressed with Shift only triggers its Shift key. |
+| `hotkeys` | The eight keys (also in the window): a letter or digit (`"r"`, `"1"`), a number pad digit on Windows (`"num1"`) or a letter with Shift (`"shift+r"`). A letter pressed with Shift only triggers its Shift key. |
 | `auto_read_new_text` | Read new text by itself, without a key press (also in the window). Off by default. |
 | `auto_read_check_seconds` | How often auto read looks for new text, 0.1 to 1 (also in the window). Default 0.4. |
 | `tts_engine` | The voice type (also in the window): `"edge"` (online), `"piper"` or `"system"`. |
@@ -278,8 +278,7 @@ default after asking you to confirm; the keys have their own **Restore default k
 | `autosave_enabled`, `autosave_minutes`, `autosaves_to_keep` | Autosave on or off, minutes between autosaves and how many to keep (also in the window). |
 | `game_folder` | The game's folder, when chosen with **Locate game...**. Empty finds it through Steam. |
 | `monitor_index` | Which monitor to read when the game window is not found (1 is the main monitor). |
-| `button_pause_seconds` | Pause before each conversation choice. |
-| `ignored_button_labels` | Button labels that are never read. |
+| `button_pause_seconds` | Pause between the buttons that **T** reads. |
 
 The settings folder is `%APPDATA%\mom-narrator` on Windows and `~/.config/mom-narrator` on Linux.
 It also holds `mom-narrator.log`, which shows the text that was recognised. If the app ever closes by
@@ -329,7 +328,7 @@ which writes `assets/app_icon.png` and `assets/app_icon.ico`.
 | `text_layout.py` | Finds the dialog text and its buttons among everything on screen. |
 | `icon_detector.py`, `row_text.py` | Finds inline skill icons and puts their names in the text. |
 | `text_corrections.py` | Fixes numbers OCR read as letters, such as "suffer I Horror". |
-| `speech_planner.py` | Sentences and comma clauses, placement filter, conversation choices, and who speaks quotes. |
+| `speech_planner.py` | Sentences and comma clauses, placement filter, buttons, and who speaks quotes. |
 | `tts_engines.py`, `audio_stream.py`, `audio_player.py` | Speech synthesis and playback, streamed as it arrives. |
 | `piper_voices.py` | The Piper voices offered, and downloading them the first time. |
 | `number_words.py` | Years and number ranges written as they are said. |

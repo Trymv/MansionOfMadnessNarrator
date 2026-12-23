@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Iterable, List, Optional
 
@@ -57,8 +57,6 @@ class SpeechSegment:
 @dataclass
 class SpeechOptions:
     should_read_placement: bool = False
-    ignored_button_labels: List[str] = field(default_factory=list)
-    button_pause_seconds: float = 0.5
     sentence_pause_seconds: float = 0.0
     # 0 leaves commas to the voice; above 0, a comma before a short ending gets a pause of about this much silence.
     comma_pause_seconds: float = 0.0
@@ -317,46 +315,29 @@ def add_ellipsis_pauses(segments: List[SpeechSegment]) -> None:
             next_segment.pause_before_seconds = max(0.0, next_segment.pause_before_seconds) + ELLIPSIS_PAUSE_SECONDS
 
 
-def normalize_button_label(label: str) -> str:
-    return re.sub(r"[^a-z ]", "", label.lower()).strip()
-
-
-def _contains_quote(text: str) -> bool:
-    return any(character in OPENING_QUOTES or character in CLOSING_QUOTES for character in text)
-
-
-def is_conversation(screen_text: ScreenText) -> bool:
-    """Choices are read only when talking to someone: then the text or a choice has quoted speech.
-    Other choices, such as monster attack outcomes or an item's "Read." button, have no quotes."""
-    return _contains_quote(screen_text.main_text) or any(_contains_quote(label) for label in screen_text.button_labels)
-
-
-def plan_button_segments(button_labels: List[str], ignored_button_labels: Iterable[str],
-                         pause_seconds: float) -> List[SpeechSegment]:
-    ignored_labels = {normalize_button_label(label) for label in ignored_button_labels}
-    segments = []
-    for label in button_labels:
-        spoken_label = label.strip().strip('"\u201c\u201d').strip()
-        if normalize_button_label(label) not in ignored_labels and _has_words(spoken_label):
-            segments.append(SpeechSegment(spoken_label, Speaker.CHOICE, pause_seconds))
-    return segments
+def plan_buttons(button_labels: List[str], pause_seconds: float) -> List[SpeechSegment]:
+    """Every button on screen, for the key that reads them. They are never read together with the text."""
+    spoken_labels = [_prepare_for_speech(label).strip().strip('"\u201c\u201d').strip() for label in button_labels]
+    return [
+        SpeechSegment(label, Speaker.CHOICE, pause_seconds if index > 0 else 0.0)
+        for index, label in enumerate(filter(_has_words, spoken_labels))
+    ]
 
 
 def spell_out_plus_signs(text: str) -> str:
     return PLUS_BEFORE_NUMBER_PATTERN.sub("plus ", text)
 
 
+def _prepare_for_speech(text: str) -> str:
+    return spell_out_years_and_ranges(spell_out_plus_signs(text))
+
+
 def plan_speech(screen_text: ScreenText, options: SpeechOptions) -> List[SpeechSegment]:
-    spoken_text = spell_out_years_and_ranges(spell_out_plus_signs(screen_text.main_text))
-    main_segments = plan_main_text_segments(spoken_text, options)
-    add_ellipsis_pauses(main_segments)
+    segments = plan_main_text_segments(_prepare_for_speech(screen_text.main_text), options)
+    add_ellipsis_pauses(segments)
     if options.should_stop_on_checks:
-        mark_check_parts(main_segments)
-    if not is_conversation(screen_text):
-        return main_segments
-    return main_segments + plan_button_segments(
-        screen_text.button_labels, options.ignored_button_labels, options.button_pause_seconds,
-    )
+        mark_check_parts(segments)
+    return segments
 
 
 def resolve_voice(segment: SpeechSegment, mode: ReadingMode, narrator_voice: Voice = Voice.MALE) -> Voice:

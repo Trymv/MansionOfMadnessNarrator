@@ -43,6 +43,7 @@ KEY_ACTION_DESCRIPTIONS = {
     "read_female": "Read with a woman's voice",
     "read_male": "Read with a man's voice",
     "read_auto": "Read default (pass part at a check)",
+    "read_buttons": "Read the buttons on screen",
     "read_fail": "Fail part at a pass/fail check",
     "read_both_check_parts": "Both parts at a check (one player passes, another fails)",
     "pause": "Pause / resume",
@@ -50,8 +51,8 @@ KEY_ACTION_DESCRIPTIONS = {
 }
 # Shown after each key when the Keys list is folded up: "G woman, B man, ...".
 KEY_SHORT_NAMES = {
-    "read_female": "woman", "read_male": "man", "read_auto": "default", "read_fail": "fail",
-    "read_both_check_parts": "both", "pause": "pause", "stop": "stop",
+    "read_female": "woman", "read_male": "man", "read_auto": "default", "read_buttons": "buttons",
+    "read_fail": "fail", "read_both_check_parts": "both", "pause": "pause", "stop": "stop",
 }
 FOLDED_ARROW = "\u25b6"
 UNFOLDED_ARROW = "\u25bc"
@@ -224,7 +225,7 @@ class NarratorWindow:
             self.show_status("The keys are already the defaults")
             return
         is_confirmed = messagebox.askyesno(
-            "Restore default keys", "Put all keys back to their defaults (G, B, R, F, Shift+R, P, C)?",
+            "Restore default keys", "Put all keys back to their defaults (G, B, R, T, F, Shift+R, P, C)?",
             default=messagebox.NO, parent=self.root,
         )
         if is_confirmed:

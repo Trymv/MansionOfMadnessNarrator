@@ -1,16 +1,16 @@
 from mom_narrator.screen_text import ScreenText
 from mom_narrator.text_corrections import fix_misread_punctuation
 from mom_narrator.settings import (
-    DEFAULT_IGNORED_BUTTON_LABELS, HotkeySettings, Settings, assign_hotkey, describe_voice,
+    HotkeySettings, Settings, assign_hotkey, describe_voice,
     reset_hotkeys_to_defaults, reset_to_defaults, settings_from_dictionary,
 )
 from mom_narrator.speech_planner import (
-    CheckPart, ReadingMode, Speaker, SpeechOptions, Voice, plan_speech, resolve_voice, split_into_sentences,
+    CheckPart, ReadingMode, Speaker, SpeechOptions, Voice, plan_buttons, plan_speech, resolve_voice, split_into_sentences,
 )
 
 
 def plan(main_text, buttons=(), **option_values):
-    options = SpeechOptions(ignored_button_labels=list(DEFAULT_IGNORED_BUTTON_LABELS), **option_values)
+    options = SpeechOptions(**option_values)
     return plan_speech(ScreenText(main_text, list(buttons)), options)
 
 
@@ -33,11 +33,10 @@ def test_placing_an_item_is_always_read():
     assert all(segment.shorten_gap_to_seconds is None for segment in segments)
 
 
-def test_choices_without_quotes_are_not_read():
-    monster_attack = plan("The Hunting Horror moves 3 spaces. Then it attacks that investigator.",
-                          ["The monster attacks.", "No investigators within range."])
-    item_use = plan("The journal of Lilith Vanderbilt.", ["Cancel", "Read."])
-    assert [segment.speaker for segment in monster_attack + item_use] == [Speaker.NARRATOR] * 3
+def test_buttons_are_never_read_with_the_text():
+    conversation = plan("Hello.", ['"Are you okay?"', '"Where is Mr. Vanderbilt?"', "Ignore him."])
+    search = plan("A pile of papers sits on a table.", ["Cancel", "Search", "Continue"])
+    assert [segment.text for segment in conversation + search] == ["Hello.", "A pile of papers sits on a table."]
 
 
 def test_comma_before_a_short_ending_gets_a_pause():
@@ -86,17 +85,17 @@ def test_a_comma_inside_a_pass_sentence_does_not_start_a_new_part():
     assert CheckPart.PASS in parts and parts[-1] == CheckPart.FAIL
 
 
-def test_standard_buttons_are_not_read():
-    segments = plan("A pile of papers sits on a table.", ["Cancel", "Search", "Continue"])
-    assert [segment.text for segment in segments] == ["A pile of papers sits on a table."]
+def test_the_buttons_key_reads_every_button_with_a_pause_between_them():
+    buttons = plan_buttons(['"Are you okay?"', "0", "Try to lift it (Strength +1).", "Cancel"], pause_seconds=0.5)
+    assert [segment.text for segment in buttons] == ["Are you okay?", "Try to lift it (Strength plus 1).", "Cancel"]
+    assert [segment.pause_before_seconds for segment in buttons] == [0.0, 0.5, 0.5]
+    assert all(segment.speaker == Speaker.CHOICE for segment in buttons)
 
 
-def test_dialog_choices_are_read_after_a_pause():
-    segments = plan("Hello.", ['"Are you okay?"', '"Where is Mr. Vanderbilt?"', "Ignore him."])
-    choices = segments[1:]
-    assert [segment.text for segment in choices] == ["Are you okay?", "Where is Mr. Vanderbilt?", "Ignore him."]
-    assert all(segment.pause_before_seconds == 0.5 for segment in choices)
-    assert all(segment.speaker == Speaker.CHOICE for segment in choices)
+def test_the_new_buttons_key_does_not_take_a_key_the_user_chose():
+    assert settings_from_dictionary({"hotkeys": {"stop": "x"}}).hotkeys.read_buttons == "t"
+    hotkeys = settings_from_dictionary({"hotkeys": {"stop": "t", "pause": "shift+t"}}).hotkeys
+    assert (hotkeys.stop, hotkeys.pause, hotkeys.read_buttons) == ("t", "shift+t", "y")
 
 
 def test_sentence_pause_goes_between_sentences_only():

@@ -13,7 +13,7 @@ import numpy as np
 from .active_window import ActiveWindow, get_active_window, is_game_window
 from .auto_reader import AutoReader, NewTextDetector
 from .gui import WINDOW_TITLE, NarratorWindow
-from .hotkeys import HotkeyListener
+from .hotkeys import HotkeyListener, describe_hotkey
 from .icon_detector import load_icon_templates
 from .paths import ICON_DIRECTORY
 from .piper_voices import VoiceDownloader, get_piper_voice_directory
@@ -25,7 +25,7 @@ from .settings import (
     voice_settings_signature,
 )
 from .single_instance import acquire_single_instance_lock
-from .speech_planner import ReadingMode, SpeechOptions, SpeechSegment, Voice, plan_speech
+from .speech_planner import ReadingMode, SpeechOptions, SpeechSegment, Voice, plan_buttons, plan_speech
 from .tts_engines import PiperTextToSpeech, PiperVoiceNotReadyError, TextToSpeech
 
 LOGGER = logging.getLogger("mom_narrator")
@@ -111,14 +111,22 @@ class ScreenReadingPipeline:
         self._reader_ready.set()
         LOGGER.info("Text recognition is ready.")
 
-    def capture_segments(self) -> List[SpeechSegment]:
-        """For a key press: reads whatever is on screen, and tells auto read that this text was read."""
+    def _capture_screen_text(self) -> ScreenText:
+        """For a key press: whatever is on screen."""
         active_window = get_active_window()
         game_window = active_window if is_game_window(active_window, self._settings.game_window_title) else None
         screen_text = self.recognize_screen_text(capture_screen(game_window, self._settings.monitor_index))
         LOGGER.info("Found text: %s | buttons: %s", screen_text.main_text, screen_text.button_labels)
+        return screen_text
+
+    def capture_segments(self) -> List[SpeechSegment]:
+        """The text on screen. Tells auto read that this text was read."""
+        screen_text = self._capture_screen_text()
         self._detector.mark_as_read(screen_text.main_text)
         return self.plan_segments(screen_text)
+
+    def capture_button_segments(self) -> List[SpeechSegment]:
+        return plan_buttons(self._capture_screen_text().button_labels, self._settings.button_pause_seconds)
 
     def capture_game_image(self) -> Optional[np.ndarray]:
         """For auto read: a screenshot only while the game is in front, so other programs are never read.
@@ -137,8 +145,6 @@ class ScreenReadingPipeline:
     def plan_segments(self, screen_text: ScreenText) -> List[SpeechSegment]:
         return plan_speech(screen_text, SpeechOptions(
             should_read_placement=self._settings.read_placement,
-            ignored_button_labels=self._settings.ignored_button_labels,
-            button_pause_seconds=self._settings.button_pause_seconds,
             sentence_pause_seconds=self._settings.sentence_pause_seconds,
             should_stop_on_checks=self._settings.stop_on_pass_fail_checks,
         ))
@@ -220,11 +226,18 @@ def build_hotkey_actions(hotkeys: HotkeySettings, controller: ReaderController) 
         hotkeys.read_female: lambda: controller.request_reading(ReadingMode.FEMALE),
         hotkeys.read_male: lambda: controller.request_reading(ReadingMode.MALE),
         hotkeys.read_auto: lambda: controller.request_reading(ReadingMode.AUTO),
+        hotkeys.read_buttons: controller.read_buttons,
         hotkeys.pause: controller.toggle_pause,
         hotkeys.stop: controller.stop,
         hotkeys.read_fail: controller.read_fail_part,
         hotkeys.read_both_check_parts: controller.read_both_check_parts,
     }
+
+
+def describe_check_keys(hotkeys: HotkeySettings) -> str:
+    """Shown while reading waits at a pass/fail check."""
+    return (f"{describe_hotkey(hotkeys.read_auto)} = pass, {describe_hotkey(hotkeys.read_fail)} = fail, "
+            f"{describe_hotkey(hotkeys.stop)} = stop")
 
 
 def _load_chosen_piper_voices(piper_engine: PiperTextToSpeech) -> None:
@@ -271,6 +284,8 @@ def run_app(settings_directory: Path) -> None:
         get_auto_narrator_voice=lambda: Voice.FEMALE if settings.auto_narrator_voice == Voice.FEMALE.value else Voice.MALE,
         get_volume=lambda: settings.volume_percent / 100,
         get_voice_settings=lambda: voice_settings_signature(settings),
+        capture_button_segments=pipeline.capture_button_segments,
+        describe_check_keys=lambda: describe_check_keys(settings.hotkeys),
     )
     window.on_preview_voice = controller.preview_voice
     window.on_piper_voices_needed = lambda: prepare_piper_voices(settings, piper_engine)
