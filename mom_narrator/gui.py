@@ -42,7 +42,7 @@ KEY_BUTTON_WIDTH = 8
 KEY_ACTION_DESCRIPTIONS = {
     "read_female": "Read with a woman's voice",
     "read_male": "Read with a man's voice",
-    "read_auto": "Read with the voice chosen below; pass part at a check",
+    "read_auto": "Read default",
     "read_fail": "Fail part at a pass/fail check",
     "read_both_check_parts": "Both parts at a check (one player passes, another fails)",
     "pause": "Pause / resume",
@@ -50,7 +50,7 @@ KEY_ACTION_DESCRIPTIONS = {
 }
 # Shown after each key when the Keys list is folded up: "G woman, B man, ...".
 KEY_SHORT_NAMES = {
-    "read_female": "woman", "read_male": "man", "read_auto": "auto", "read_fail": "fail",
+    "read_female": "woman", "read_male": "man", "read_auto": "default", "read_fail": "fail",
     "read_both_check_parts": "both", "pause": "pause", "stop": "stop",
 }
 FOLDED_ARROW = "\u25b6"
@@ -197,6 +197,7 @@ class NarratorWindow:
         for widget in self._settings_frame.winfo_children():
             widget.destroy()
         self._build_settings_widgets()
+        self._scroll_area.update_layout()
 
     def _confirm_and_reset_settings(self) -> None:
         is_confirmed = messagebox.askyesno(
@@ -312,7 +313,7 @@ class NarratorWindow:
 
         row = ttk.Frame(parent)
         row.pack(anchor=tk.W, pady=(4, 0))
-        ttk.Label(row, text=f"{describe_hotkey(self._settings.hotkeys.read_auto)} key reads with:").pack(side=tk.LEFT)
+        ttk.Label(row, text="Default read voice:").pack(side=tk.LEFT)
         for label, voice in (("Man's voice", Voice.MALE), ("Woman's voice", Voice.FEMALE)):
             ttk.Radiobutton(row, text=label, value=voice.value, variable=voice_variable,
                             command=apply_voice).pack(side=tk.LEFT, padx=(8, 0))
@@ -325,6 +326,7 @@ class NarratorWindow:
             self._settings.tts_engine = engine_variable.get()
             self._on_settings_changed()
             self._build_engine_voices()
+            self._scroll_area.update_layout()
             self.on_piper_voices_needed()
 
         engine_frame = ttk.Frame(parent)
@@ -396,9 +398,7 @@ class NarratorWindow:
                                               minimum=0, maximum=100, step=5, value_format="{:d}%"))
         self._add_checkbox(frame, "Read placement", "read_placement")
         self._add_checkbox(frame, "Stop on pass/fail checks", "stop_on_pass_fail_checks")
-        auto_key = describe_hotkey(self._settings.hotkeys.read_auto)
-        self._add_checkbox(frame, f"Auto read: read new text by itself (in the {auto_key} key's voice)",
-                           "auto_read_new_text")
+        self._add_checkbox(frame, "Auto read: read new text by itself", "auto_read_new_text")
         self._add_slider(frame, SliderSetting(
             "  check every", "auto_read_check_seconds",
             minimum=MINIMUM_AUTO_READ_CHECK_SECONDS, maximum=MAXIMUM_AUTO_READ_CHECK_SECONDS, step=0.1,

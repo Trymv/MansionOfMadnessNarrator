@@ -13,7 +13,7 @@ It takes a screenshot, finds the dialog text with offline OCR, and speaks it wit
 | --- | --- |
 | **G** | Read with a woman's voice. Pressing it again while reading does nothing. |
 | **B** | Read with a man's voice. Pressing it again while reading does nothing. |
-| **R** | Read with a man's voice (or a woman's: choose it in the window). Quoted speech uses a woman's voice when the text says a woman or girl is speaking, and a man's when it says a man is; otherwise the chosen voice. |
+| **R** | Read with the default voice: a man's, or a woman's if you choose that under **Default read voice** in the window. Quoted speech uses a woman's voice when the text says a woman or girl is speaking, and a man's when it says a man is; otherwise the chosen voice. |
 | **P** | Pause. Press **P** again to resume with the same voice, or **G**, **B** or **R** to resume with that voice instead. A sentence that was cut off starts again from its beginning. |
 | **C** | Cancel (stop). The next read takes a new screenshot and starts from the beginning. (Not S: the game uses S to move around.) |
 | **F** | At a pass/fail check: read only the "If you fail..." part (see below). |
@@ -33,7 +33,8 @@ afterwards too. **C** stops. The outcome is read in the voice you started readin
 Untick **Stop on pass/fail checks** in the window to read everything straight through.
 
 To change a key, click it in the **Keys** list in the window, press the new key and click **OK** (or
-**Cancel** to keep the old one). A key can be a letter, a digit, or Shift and a letter. If the new key is
+**Cancel** to keep the old one). A key can be a letter, a digit, or Shift and a letter. On Windows, the digits on the number
+pad are keys of their own (**Num 2** is not **2**; Num Lock must be on), so a mouse button that sends one works too. If the new key is
 already used for something else, the two swap. The change works at once. **Restore default keys** puts
 all keys back. Click the **Keys** heading to fold the list up to one line (and again to open it); the
 window remembers which.
@@ -52,7 +53,7 @@ Tick **Auto read** in the window (off by default) to have new text read without 
   with **check every** under the Auto read box (0.1 to 1 s). Lower finds new text sooner but uses more processor
   time; below about 0.3 s it gains little, because reading the text on screen takes 0.3-0.8 s anyway.
 - A text is read once it is new and looks the same on two checks in a row, so text that is still appearing is not
-  read half-drawn. It is read in the **R** key's voice, and pass/fail checks still stop and wait for **R**, **F**
+  read half-drawn. It is read in the default voice, and pass/fail checks still stop and wait for **R**, **F**
   or **Shift+R**.
 - The voice starts preparing the text the first time it is seen, so it is ready by the second check. With the
   online voices, new text is usually read about 1 second after it appears; Piper voices are quicker still.
@@ -251,13 +252,13 @@ default after asking you to confirm; the keys have their own **Restore default k
 
 | Setting | Meaning |
 | --- | --- |
-| `hotkeys` | The seven keys (also in the window): a letter or digit (`"r"`, `"1"`) or a letter with Shift (`"shift+r"`). A letter pressed with Shift only triggers its Shift key. |
+| `hotkeys` | The seven keys (also in the window): a letter or digit (`"r"`, `"1"`), a number pad digit on Windows (`"num1"`) or a letter with Shift (`"shift+r"`). A letter pressed with Shift only triggers its Shift key. |
 | `auto_read_new_text` | Read new text by itself, without a key press (also in the window). Off by default. |
 | `auto_read_check_seconds` | How often auto read looks for new text, 0.1 to 1 (also in the window). Default 0.4. |
 | `tts_engine` | The voice type (also in the window): `"edge"` (online), `"piper"` or `"system"`. |
 | `piper_female_voice`, `piper_male_voice` | Piper voice names, such as `"en_US-joe-medium"` (also in the window). |
 | `stop_on_pass_fail_checks` | Wait at pass/fail checks (also in the window). |
-| `auto_narrator_voice` | `"male"` or `"female"`: the **R** key's voice (also in the window). |
+| `auto_narrator_voice` | `"male"` or `"female"`: the default read voice, used by **R** and auto read (also in the window). |
 | `edge_female_voice`, `edge_male_voice` | Online voice names (also in the window). Any name from `edge-tts --list-voices` works. |
 | `edge_female_pitch_hz`, `edge_male_pitch_hz` | Voice depth in Hz (also in the window). Negative is darker. |
 | `volume_percent` | Reading volume, 0 to 100 (also in the window). A change is heard at once, even mid-sentence. |

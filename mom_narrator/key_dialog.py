@@ -14,7 +14,7 @@ CONTROL_STATE_MASK = 0x0004
 # Tkinter reports Alt as bit 17 on Windows and as Mod1 (bit 3) on Linux. On a Mac, Mod1 is Command and Mod2 Option.
 ALT_STATE_MASKS = {"win32": 0x20000, "darwin": 0x0008 | 0x0010}
 ALT_STATE_MASK = ALT_STATE_MASKS.get(sys.platform, 0x0008)
-HINT_TEXT = "Press a letter or a digit, or Shift and a letter."
+HINT_TEXT = "Press a letter, a digit (also on the number pad, with Num Lock on), or Shift and a letter."
 KEY_FONT = ("TkDefaultFont", 22, "bold")
 OFFSET_FROM_PARENT_PIXELS = 60
 
@@ -61,7 +61,8 @@ class KeyDialog:
         if event.state & (CONTROL_STATE_MASK | ALT_STATE_MASK):
             self._message_text.set("Ctrl and Alt cannot be used. " + HINT_TEXT)
             return
-        hotkey = hotkey_from_key_press(event.keysym, is_shift_held=bool(event.state & SHIFT_STATE_MASK))
+        hotkey = hotkey_from_key_press(event.keysym, is_shift_held=bool(event.state & SHIFT_STATE_MASK),
+                                       key_code=event.keycode)
         if hotkey is not None:
             self._show_chosen_hotkey(hotkey)
 

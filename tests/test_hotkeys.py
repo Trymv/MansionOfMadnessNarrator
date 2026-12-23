@@ -1,6 +1,8 @@
 """Key presses are fed straight to the listener's handlers; the listener thread is never started."""
+import pytest
 from pynput import keyboard
 
+from mom_narrator import hotkeys
 from mom_narrator.hotkeys import HotkeyListener, describe_hotkey, hotkey_from_key_press
 
 
@@ -67,3 +69,21 @@ def test_keys_can_change_while_listening():
     tap(listener, keyboard.KeyCode.from_char("r"))
     tap(listener, keyboard.KeyCode.from_char("x"))
     assert pressed == ["x"]
+
+
+@pytest.mark.parametrize("can_tell_apart, expected", [(True, ["num2", "2"]), (False, ["2", "2"])])
+def test_the_number_pad_has_its_own_keys_where_the_system_tells_them_apart(monkeypatch, can_tell_apart, expected):
+    monkeypatch.setattr(hotkeys, "CAN_TELL_NUMBER_PAD_APART", can_tell_apart)
+    pressed = []
+    listener = HotkeyListener({"num2": lambda: pressed.append("num2"), "2": lambda: pressed.append("2")}, lambda: True)
+    tap(listener, keyboard.KeyCode(vk=0x62, char="2"))
+    tap(listener, keyboard.KeyCode(vk=0x32, char="2"))
+    assert pressed == expected
+
+
+def test_number_pad_keys_can_be_chosen(monkeypatch):
+    monkeypatch.setattr(hotkeys, "CAN_TELL_NUMBER_PAD_APART", True)
+    assert hotkey_from_key_press("2", is_shift_held=False, key_code=0x62) == "num2"
+    assert hotkey_from_key_press("2", is_shift_held=False, key_code=0x32) == "2"
+    assert hotkey_from_key_press("KP_2", is_shift_held=False, key_code=88) == "2"
+    assert (describe_hotkey("num2"), describe_hotkey("n")) == ("Num 2", "N")

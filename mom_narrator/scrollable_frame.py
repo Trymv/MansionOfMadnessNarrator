@@ -24,8 +24,8 @@ class ScrollableFrame(ttk.Frame):
         self._content_window = self._canvas.create_window(0, 0, window=self.content, anchor=tk.NW)
         self._canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self._is_scrollbar_shown = False
-        self.content.bind("<Configure>", self._update_layout)
-        self._canvas.bind("<Configure>", self._update_layout)
+        self.content.bind("<Configure>", self._fit_content_to_view)
+        self._canvas.bind("<Configure>", self._fit_content_to_view)
         self._bind_mouse_wheel()
 
     def fit_to_content(self, maximum_height: int) -> None:
@@ -37,7 +37,13 @@ class ScrollableFrame(ttk.Frame):
     def _is_content_taller_than_view(self) -> bool:
         return self.content.winfo_reqheight() > self._canvas.winfo_height()
 
-    def _update_layout(self, _event: object = None) -> None:
+    def update_layout(self) -> None:
+        """Call after adding or removing widgets. The content's height is set by the canvas, so Tkinter sends no
+        <Configure> event when only the height it needs changes, and the scroll bar would not appear."""
+        self.update_idletasks()
+        self._fit_content_to_view()
+
+    def _fit_content_to_view(self, _event: object = None) -> None:
         view_height = self._canvas.winfo_height()
         content_height = max(self.content.winfo_reqheight(), view_height)
         self._canvas.itemconfigure(self._content_window, width=self._canvas.winfo_width(), height=content_height)
