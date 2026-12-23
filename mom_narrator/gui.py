@@ -27,6 +27,8 @@ from .settings import (
 from .speech_planner import Voice
 
 WINDOW_TITLE = "MoM Narrator"
+# Where the Mac version of the game keeps its save is not known yet, so nothing may touch it.
+ARE_GAME_SAVES_SUPPORTED = sys.platform != "darwin"
 QUEUE_POLL_MILLISECONDS = 100
 MAXIMUM_LOG_LINES = 200
 # Narrow enough for small screens, wide enough that no setting's text is cut off.
@@ -138,6 +140,10 @@ class NarratorWindow:
         """Safe to call from any thread."""
         self._message_queue.put(("status", status))
 
+    def show_notice(self, title: str, message: str) -> None:
+        """A message box, shown once the window is running. Call it from the window's own thread."""
+        self.root.after_idle(lambda: messagebox.showinfo(title, message, parent=self.root))
+
     def run(self, on_close: Callable[[], None]) -> None:
         def close_window() -> None:
             on_close()
@@ -154,10 +160,9 @@ class NarratorWindow:
         self._tabs.pack(fill=tk.BOTH, expand=True, padx=6, pady=(6, 6))
         self._scroll_area = ScrollableFrame(self._tabs)
         self._tabs.add(self._scroll_area, text="Narrator")
-        self._saves_tab = GameSavesTab(self._tabs, GameSaveLibrary(get_save_library_directory(),
-                                                                   get_game_save_directory()), open_folder,
-                                       self._settings, self._on_settings_changed)
-        self._tabs.add(self._saves_tab, text="Game saves")
+        self._saves_tab: Optional[GameSavesTab] = None
+        if ARE_GAME_SAVES_SUPPORTED:
+            self._add_saves_tab()
         # The saves are read when the tab is shown, and again when the window comes back to the front after playing.
         self._tabs.bind("<<NotebookTabChanged>>", lambda _event: self._refresh_saves_if_shown())
         self.root.bind("<FocusIn>", lambda event: self._refresh_saves_if_shown() if event.widget is self.root else None)
@@ -169,8 +174,14 @@ class NarratorWindow:
         self._build_settings_widgets()
         self._build_log(main_frame)
 
+    def _add_saves_tab(self) -> None:
+        self._saves_tab = GameSavesTab(self._tabs, GameSaveLibrary(get_save_library_directory(),
+                                                                   get_game_save_directory()), open_folder,
+                                       self._settings, self._on_settings_changed)
+        self._tabs.add(self._saves_tab, text="Game saves")
+
     def _refresh_saves_if_shown(self) -> None:
-        if self._tabs.select() == str(self._saves_tab):
+        if self._saves_tab is not None and self._tabs.select() == str(self._saves_tab):
             self._saves_tab.refresh()
 
     def _fit_window_to_screen(self) -> None:
@@ -198,7 +209,7 @@ class NarratorWindow:
         if is_confirmed:
             reset_to_defaults(self._settings)
             self._save_and_rebuild_settings_widgets()
-            self._saves_tab.refresh()
+            self._refresh_saves_if_shown()
             self.show_status("Settings reset to defaults (keys kept)")
 
     def _confirm_and_restore_default_keys(self) -> None:

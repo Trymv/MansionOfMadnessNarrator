@@ -46,6 +46,8 @@ SAPI_SPEAK_XML = 8
 # When no male voice is installed, a female voice with a lowered pitch is used instead.
 SAPI_LOWERED_PITCH = -8
 ESPEAK_VOICES = {Voice.FEMALE: "en-gb+f3", Voice.MALE: "en-gb+m3"}
+# Voices that every Mac has.
+MAC_VOICES = {Voice.FEMALE: "Samantha", Voice.MALE: "Daniel"}
 DEFAULT_WORDS_PER_MINUTE = 175
 # After the online engine fails, use the offline one for this long before trying online again.
 ONLINE_RETRY_DELAY_SECONDS = 60
@@ -211,9 +213,7 @@ class CommandLineTextToSpeech:
         configured_name = self._settings.system_female_voice if voice == Voice.FEMALE else self._settings.system_male_voice
         if sys.platform == "darwin":
             command = ["say", "--data-format=LEI16@22050", "-o", wave_path, "-r", str(self._words_per_minute())]
-            if configured_name:
-                command += ["-v", configured_name]
-            return command + [text]
+            return command + ["-v", configured_name or MAC_VOICES[voice], text]
         espeak_program = shutil.which("espeak-ng") or shutil.which("espeak")
         if espeak_program is None:
             raise RuntimeError("Install espeak-ng for offline voices (for example: sudo apt install espeak-ng)")

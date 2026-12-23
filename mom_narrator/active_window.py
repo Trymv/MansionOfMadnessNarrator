@@ -1,11 +1,12 @@
 """Finds the title, position and program of the window that has keyboard focus.
 
-Windows uses the Win32 API. Linux (X11) uses the xdotool command when it is installed.
+Windows uses the Win32 API, a Mac its own window list. Linux (X11) uses the xdotool command when it is installed.
 When the active window cannot be found, None is returned and the app assumes the game is active.
 """
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -22,6 +23,8 @@ MAXIMUM_PATH_CHARACTERS = 32768
 # The game's program is "Mansions of Madness.exe" (also under Proton on Linux). Matching the program rather than
 # the window title keeps a browser tab such as "Mansions Of Madness 2E : r/MansionsOfMadness2E" from counting.
 GAME_PROGRAM_NAME = "mansions of madness"
+# On a Mac the program can have another name, but Steam always installs it in this folder.
+GAME_STEAM_FOLDER = "/steamapps/common/mansions of madness/"
 PATH_SEPARATOR_PATTERN = re.compile(r"[\\/]")
 
 
@@ -34,6 +37,8 @@ class ActiveWindow:
     height: Optional[int] = None
     # The file path of the window's program, or None when it could not be found out.
     program_path: Optional[str] = None
+    # True when this is MoM Narrator itself. Only known on a Mac, which does not tell the window's title.
+    is_own_window: bool = False
 
     @property
     def has_geometry(self) -> bool:
@@ -138,12 +143,27 @@ def _get_active_window_on_linux() -> Optional[ActiveWindow]:
     )
 
 
+def _get_active_window_on_mac() -> Optional[ActiveWindow]:
+    from .mac_window import find_front_program
+
+    program = find_front_program()
+    if program is None:
+        return None
+    window = ActiveWindow(title=program.name, program_path=program.path, is_own_window=program.process_id == os.getpid())
+    if program.window_bounds is not None:
+        window.left, window.top = round(program.window_bounds["X"]), round(program.window_bounds["Y"])
+        window.width, window.height = round(program.window_bounds["Width"]), round(program.window_bounds["Height"])
+    return window
+
+
 def get_active_window() -> Optional[ActiveWindow]:
     try:
         if sys.platform == "win32":
             return _get_active_window_on_windows()
         if sys.platform.startswith("linux"):
             return _get_active_window_on_linux()
+        if sys.platform == "darwin":
+            return _get_active_window_on_mac()
     except OSError as error:
         LOGGER.debug("Could not read the active window: %s", error)
     return None
@@ -161,5 +181,6 @@ def is_game_window(window: Optional[ActiveWindow], game_title_fragment: str) -> 
         return False
     if window.program_path is not None:
         name = program_name(window.program_path)
-        return GAME_PROGRAM_NAME in name or game_title_fragment.lower() in name
+        is_in_game_folder = GAME_STEAM_FOLDER in window.program_path.replace("\\", "/").lower()
+        return is_in_game_folder or GAME_PROGRAM_NAME in name or game_title_fragment.lower() in name
     return game_title_fragment.lower() in window.title.lower()

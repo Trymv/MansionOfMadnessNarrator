@@ -154,7 +154,8 @@ def build_key_filter(settings: Settings, window: NarratorWindow):
         active_window = get_active_window()
         if active_window is None:
             return True
-        is_allowed = is_game_window(active_window, settings.game_window_title) or active_window.title == WINDOW_TITLE
+        is_narrator_window = active_window.is_own_window or active_window.title == WINDOW_TITLE
+        is_allowed = is_narrator_window or is_game_window(active_window, settings.game_window_title)
         if not is_allowed:
             window.show_status(f"Key ignored: \"{active_window.title}\" is not the game window")
         return is_allowed
@@ -244,6 +245,16 @@ def prepare_piper_voices(settings: Settings, piper_engine: PiperTextToSpeech) ->
                          daemon=True).start()
 
 
+def ask_for_mac_permissions(window: NarratorWindow) -> None:
+    if sys.platform != "darwin":
+        return
+    from .mac_permissions import describe_missing_permissions, request_missing_permissions
+
+    missing_permissions = request_missing_permissions()
+    if missing_permissions:
+        window.show_notice("Permissions needed", describe_missing_permissions(missing_permissions))
+
+
 def run_app(settings_directory: Path) -> None:
     enable_dpi_awareness()
     use_own_taskbar_icon()
@@ -276,6 +287,7 @@ def run_app(settings_directory: Path) -> None:
     )
     auto_reader.start()
     window.show_status("Ready")
+    ask_for_mac_permissions(window)
     prepare_piper_voices(settings, piper_engine)
     LOGGER.info("Settings file: %s", settings_directory / "settings.json")
 

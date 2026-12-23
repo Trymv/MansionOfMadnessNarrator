@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from .user_folders import get_settings_folder
 
 LOGGER = logging.getLogger(__name__)
 
@@ -36,11 +36,7 @@ def clamp_auto_read_check_seconds(seconds: float) -> float:
 
 
 def get_settings_directory() -> Path:
-    if sys.platform == "win32":
-        base_directory = Path(os.environ.get("APPDATA", str(Path.home())))
-    else:
-        base_directory = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
-    return base_directory / "mom-narrator"
+    return get_settings_folder()
 
 
 @dataclass

@@ -11,8 +11,9 @@ from .settings import HotkeySettings, find_action_using_key
 
 SHIFT_STATE_MASK = 0x0001
 CONTROL_STATE_MASK = 0x0004
-# Tkinter reports Alt as bit 17 on Windows and as Mod1 (bit 3) elsewhere.
-ALT_STATE_MASK = 0x20000 if sys.platform == "win32" else 0x0008
+# Tkinter reports Alt as bit 17 on Windows and as Mod1 (bit 3) on Linux. On a Mac, Mod1 is Command and Mod2 Option.
+ALT_STATE_MASKS = {"win32": 0x20000, "darwin": 0x0008 | 0x0010}
+ALT_STATE_MASK = ALT_STATE_MASKS.get(sys.platform, 0x0008)
 HINT_TEXT = "Press a letter or a digit, or Shift and a letter."
 KEY_FONT = ("TkDefaultFont", 22, "bold")
 OFFSET_FROM_PARENT_PIXELS = 60

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+import ssl
 import sys
 import threading
 import urllib.request
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Callable, Optional, Set, Tuple
 
 from .speech_planner import Voice
+from .user_folders import get_data_folder
 
 LOGGER = logging.getLogger(__name__)
 
@@ -80,11 +82,16 @@ def describe_piper_voice(voice_id: str) -> str:
 
 def get_piper_voice_directory() -> Path:
     """Next to the installed app but outside its folder, so updating the app keeps the voices."""
-    if sys.platform == "win32":
-        base_directory = Path(os.environ.get("LOCALAPPDATA", str(Path.home())))
-    else:
-        base_directory = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local" / "share")))
-    return base_directory / "mom-narrator" / "voices"
+    return get_data_folder() / "voices"
+
+
+def open_voice_url(url: str, timeout: float):
+    """Python from python.org has no certificates of its own on a Mac, so certifi's are used there."""
+    if sys.platform != "darwin":
+        return urllib.request.urlopen(url, timeout=timeout)
+    import certifi
+
+    return urllib.request.urlopen(url, timeout=timeout, context=ssl.create_default_context(cafile=certifi.where()))
 
 
 def voice_file_url(model_name: str, suffix: str) -> str:
@@ -107,7 +114,7 @@ class VoiceDownloader:
     """Downloads Piper voices in the background, one thread per voice, and reports progress as status text."""
 
     def __init__(self, voice_directory: Path, on_status: Callable[[str], None],
-                 open_url: Callable = urllib.request.urlopen) -> None:
+                 open_url: Callable = open_voice_url) -> None:
         self._voice_directory = voice_directory
         self._on_status = on_status
         self._open_url = open_url

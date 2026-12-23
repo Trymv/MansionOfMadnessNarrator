@@ -66,5 +66,7 @@ if [ ! -x "$VENV_DIR/bin/python" ] || ! cmp -s "$APP_DIR/requirements.txt" "$INS
     install_requirements
 fi
 create_launchers
-cd "$APP_DIR"
-exec "$VENV_DIR/bin/python" -m mom_narrator
+if [ "$1" != "--install-only" ]; then
+    cd "$APP_DIR"
+    exec "$VENV_DIR/bin/python" -m mom_narrator
+fi

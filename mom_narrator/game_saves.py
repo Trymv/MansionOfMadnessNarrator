@@ -23,6 +23,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
+from .user_folders import get_data_folder
+
 LOGGER = logging.getLogger(__name__)
 
 SAVE_FILE_NAMES = ("MoM_SaveGame", "Log", "GameData.dat")
@@ -111,11 +113,7 @@ def _find_proton_game_save_directory() -> Path:
 
 def get_save_library_directory() -> Path:
     """Next to the installed app but outside its folder, so updating the app keeps the saves."""
-    if sys.platform == "win32":
-        base_directory = Path(os.environ.get("LOCALAPPDATA", str(Path.home())))
-    else:
-        base_directory = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local" / "share")))
-    return base_directory / "mom-narrator" / "saves"
+    return get_data_folder() / "saves"
 
 
 def is_game_running() -> bool:
