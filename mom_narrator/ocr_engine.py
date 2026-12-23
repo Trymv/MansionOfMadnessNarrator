@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import List
+from typing import List, Tuple
 
 import cv2
 import numpy as np
@@ -99,10 +99,9 @@ class OcrEngine:
     """Wraps RapidOCR, which runs offline on ONNX models installed with pip."""
 
     def __init__(self) -> None:
-        from rapidocr_onnxruntime import RapidOCR
+        from rapidocr import RapidOCR
 
-        self._rapid_ocr = RapidOCR()
-        self._rapid_ocr.text_det.postprocess_op.box_thresh = MINIMUM_DETECTION_SCORE
+        self._rapid_ocr = RapidOCR(params={"Det.box_thresh": MINIMUM_DETECTION_SCORE, "Global.log_level": "warning"})
         self._recognition_pool = ThreadPoolExecutor(RECOGNITION_WORKER_COUNT, thread_name_prefix="ocr")
 
     def warm_up(self) -> None:
@@ -113,23 +112,29 @@ class OcrEngine:
         line_image = np.zeros((RECOGNITION_HEIGHT, RECOGNITION_WIDTH_BUCKETS[0], 3), dtype=np.uint8)
         cv2.putText(line_image, WARM_UP_TEXT[:12], (4, 34), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
         for bucket_width in RECOGNITION_WIDTH_BUCKETS:
-            self._rapid_ocr.text_rec([_pad_to_width(line_image, bucket_width)])
+            self._recognize_line_image(_pad_to_width(line_image, bucket_width))
 
     def _detect_text_boxes(self, image_bgr: np.ndarray) -> List[np.ndarray]:
         scale = min(1.0, DETECTION_IMAGE_HEIGHT / image_bgr.shape[0])
         detection_image = image_bgr
         if scale < 1.0:
             detection_image = cv2.resize(image_bgr, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-        boxes, _ = self._rapid_ocr.text_det(detection_image)
-        if boxes is None or len(boxes) == 0:
+        boxes = self._rapid_ocr.text_det(detection_image).boxes
+        if boxes is None:
             return []
-        return [(box / scale).astype(np.float32) for box in self._rapid_ocr.sorted_boxes(boxes)]
+        return [(box / scale).astype(np.float32) for box in boxes]
 
-    def _recognize_crop(self, crop: np.ndarray) -> tuple:
+    def _recognize_line_image(self, line_image: np.ndarray) -> Tuple[str, float]:
+        from rapidocr.ch_ppocr_rec import TextRecInput
+
         # One line per call keeps the batch size fixed, so every call has one of the warmed-up input sizes.
-        return self._rapid_ocr.text_rec([_prepare_crop_for_recognition(crop)])[0][0]
+        recognized = self._rapid_ocr.text_rec(TextRecInput(img=line_image))
+        return recognized.txts[0], recognized.scores[0]
 
-    def _recognize_crops(self, crops: List[np.ndarray]) -> List[tuple]:
+    def _recognize_crop(self, crop: np.ndarray) -> Tuple[str, float]:
+        return self._recognize_line_image(_prepare_crop_for_recognition(crop))
+
+    def _recognize_crops(self, crops: List[np.ndarray]) -> List[Tuple[str, float]]:
         return list(self._recognition_pool.map(self._recognize_crop, crops))
 
     def read_region(self, image_bgr: np.ndarray, left: int, top: int, right: int, bottom: int) -> TextLine:
@@ -138,10 +143,12 @@ class OcrEngine:
         return TextLine(text=text.strip(), left=left, top=top, right=right, bottom=bottom, confidence=float(confidence))
 
     def read_lines(self, image_bgr: np.ndarray) -> List[TextLine]:
+        from rapidocr.utils.process_img import get_rotate_crop_image
+
         minimum_height = image_bgr.shape[0] * MINIMUM_LINE_HEIGHT_RATIO
         boxes = [box for box in self._detect_text_boxes(image_bgr) if _box_height(box) >= minimum_height]
         if not boxes:
             return []
-        crops = self._rapid_ocr.get_crop_img_list(image_bgr, boxes)
+        crops = [get_rotate_crop_image(image_bgr, box) for box in boxes]
         recognized = self._recognize_crops(crops)
         return [_create_text_line(box, result[0], result[1]) for box, result in zip(boxes, recognized)]
