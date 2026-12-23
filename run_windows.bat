@@ -7,6 +7,7 @@ rem this file from a newly downloaded version is all an update takes. Settings l
 rem %APPDATA%\mom-narrator and are never touched. The Python packages go in a short path under
 rem %LOCALAPPDATA%, because their deep folders break Windows' 260-character path limit in long paths,
 rem and are reinstalled only when requirements.txt changes. A "MoM Narrator" shortcut is put on the desktop.
+rem With --install-only the app is not started.
 
 set "INSTALL_ROOT=%LOCALAPPDATA%\mom-narrator"
 set "APP_DIR=%INSTALL_ROOT%\app"
@@ -40,6 +41,7 @@ copy /y requirements.txt "%INSTALLED_REQUIREMENTS%" >nul
 
 :start
 call :create_desktop_shortcut
+if "%~1"=="--install-only" exit /b 0
 echo Starting MoM Narrator. Next time, use the "MoM Narrator" shortcut on your desktop.
 start "" /d "%APP_DIR%" "%VENV_PYTHONW%" -m mom_narrator
 timeout /t 3 >nul
