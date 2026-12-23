@@ -79,8 +79,8 @@ Tick **Auto read** in the window (off by default) to have new text read without 
 ### Finding earlier text
 
 **What was read**, at the bottom of the window, lists the last 2000 sentences since the app was started. Type in its
-**Search** box to find one: every match is marked, starting at the newest. Press **Enter** or the up arrow for older matches,
-and **Shift+Enter** or the down arrow for newer ones. **Esc** clears the search. **Ctrl+Backspace** removes a whole word, and
+**Search** box to find one: every match is marked, starting at the newest. Press the **Up** key, **Enter** or the up button
+for older matches, and the **Down** key, **Shift+Enter** or the down button for newer ones. **Esc** clears the search. **Ctrl+Backspace** removes a whole word, and
 **Ctrl+A** or **Alt+A** selects all text in the box. The reading keys do nothing while you type in
 the box; they work again when you click somewhere else or go back to the game. Older sessions are in `mom-narrator.log` in the
 settings folder.

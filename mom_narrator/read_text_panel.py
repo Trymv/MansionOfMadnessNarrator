@@ -57,8 +57,10 @@ class ReadTextPanel(ttk.LabelFrame):
         self._newer_button = ttk.Button(bar, text=NEWER_ARROW, width=SMALL_BUTTON_WIDTH, command=self.show_newer_match)
         self._newer_button.pack(side=tk.LEFT, padx=(2, 8))
         ttk.Label(bar, textvariable=self._match_count_text, foreground="gray").pack(side=tk.LEFT)
-        self._search_box.bind("<Return>", lambda _event: self.show_older_match())
-        self._search_box.bind("<Shift-Return>", lambda _event: self.show_newer_match())
+        for older_key in ("<Return>", "<Up>"):
+            self._search_box.bind(older_key, lambda _event: self.show_older_match())
+        for newer_key in ("<Shift-Return>", "<Down>"):
+            self._search_box.bind(newer_key, lambda _event: self.show_newer_match())
         self._search_box.bind("<Escape>", self._clear_search)
         self._search_box.bind("<FocusIn>", lambda _event: self._set_typing(True))
         self._search_box.bind("<FocusOut>", lambda _event: self._set_typing(False))
