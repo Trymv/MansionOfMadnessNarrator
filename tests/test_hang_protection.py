@@ -3,8 +3,23 @@ import gc
 import threading
 import time
 
+import miniaudio
+import pytest
+
 from mom_narrator import audio_player
 from mom_narrator.audio_stream import GrowingAudio
+
+
+def has_sound_device():
+    try:
+        miniaudio.PlaybackDevice().close()
+    except miniaudio.MiniaudioError:
+        return False
+    return True
+
+
+# GitHub's Windows computers have no sound card.
+needs_sound_device = pytest.mark.skipif(not has_sound_device(), reason="this computer has no sound device")
 
 
 def test_waiting_for_audio_that_never_comes_times_out():
@@ -25,6 +40,7 @@ def test_partial_audio_that_never_finishes_does_not_count_as_playable():
     assert not audio.wait_until_playable(2000, threading.Event(), timeout_seconds=0.2)
 
 
+@needs_sound_device
 def test_playback_gives_up_when_the_arriving_audio_stalls(monkeypatch):
     monkeypatch.setattr(audio_player, "STALLED_PLAYBACK_SECONDS", 0.5)
     audio = GrowingAudio()
@@ -58,6 +74,7 @@ def test_a_stalled_online_voice_hands_the_sentence_to_the_offline_voice(monkeypa
     assert time.monotonic() - start < 2
 
 
+@needs_sound_device
 def test_garbage_collection_during_playback_does_not_free_the_arriving_audio(monkeypatch):
     monkeypatch.setattr(audio_player, "STALLED_PLAYBACK_SECONDS", 0.5)
     audio = GrowingAudio()

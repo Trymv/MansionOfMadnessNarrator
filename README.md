@@ -150,7 +150,7 @@ saves every few minutes while you play and keeps the earlier versions, so you ca
 
 ### Updating
 
-Download the new version and double-click its `run_windows.bat` (Linux: `run_linux.sh`). It closes the app if it
+Download the new version and double-click its `run_windows.bat` (Linux: `run_linux.sh`, Mac: `run_macos.sh`, as when installing). It closes the app if it
 is running, replaces the old app files, reinstalls packages only if the new version needs different ones, and
 starts the new version. Your settings are kept: they are stored separately, in `%APPDATA%\mom-narrator`
 (Linux: `~/.config/mom-narrator`), which the update never touches.
@@ -171,6 +171,27 @@ Linux notes:
   block programs from reading keys and the screen of other programs.
 - `xdotool` lets the app find the game window; without it, keys always work and the whole monitor is read.
 - `espeak-ng` is only needed for the System voices.
+
+### Mac (experimental)
+
+The automatic tests start the Mac version and let it read a test dialog, but nobody has tried it with the game yet. If you
+have a Mac and the game, please try the [checklist](docs/mac-checklist.md) and tell how it went.
+
+1. Install **Python 3.12** with the [macOS installer from python.org](https://www.python.org/downloads/release/python-31210/).
+   Newer versions do not work yet, because the text recognition does not support them.
+2. Download and unzip MoM Narrator. Open **Terminal**, type `sh` and a space, drag `run_macos.sh` from the unzipped folder
+   into the Terminal window, and press Enter. The first time takes a few minutes.
+3. macOS asks for two permissions: **Screen Recording**, to see the game's text, and **Input Monitoring**, so the keys work
+   while you play. Turn both on for **Terminal** in *System Settings > Privacy & Security*, then close MoM Narrator and
+   start it again.
+4. From then on, start the app with **MoM Narrator** on your desktop. Keep the Terminal window it opens; closing that closes
+   the app.
+
+Mac notes:
+
+- The **Game saves** tab and autosave are not there yet.
+- The app, its settings and the voices are in `~/Library/Application Support/mom-narrator`.
+- The System voices are the Mac's own: Samantha and Daniel, unless you choose others in the settings file.
 
 ### Manual install (any system)
 
@@ -198,7 +219,7 @@ python -m venv .venv
   updating the app keeps them. The speed setting works for them; depth does not. Every sentence is set to the
   same loudness, close to the online voices'. Piper picks the pitch from the words, so some voices sound
   higher or lower from one sentence to the next; the deep voices, Joe and Kristin vary the least.
-- **System voices (offline)** uses the voices installed on your computer: Windows speech voices, or eSpeak NG on Linux.
+- **System voices (offline)** uses the voices installed on your computer: Windows speech voices, eSpeak NG on Linux, or the Mac's own voices.
   If the online voices fail, the app switches to these automatically for a minute.
 
 In the window's **Voices** box, choose the **Voice type**. The box then shows that type's voices: pick the man's
@@ -297,7 +318,12 @@ which writes `assets/app_icon.png` and `assets/app_icon.ico`.
 | `autosave_mod.py`, `steam_game.py` | Installs the autosave mod, and finds the game's folder. |
 | `autosave_mod/` (C#) | The mod itself, which runs inside the game. |
 | `silence_trimmer.py` | Shortens the silence between sentences. |
+| `mac_window.py`, `mac_permissions.py` | On a Mac: finds the game's window, and asks for the permissions the app needs. |
+| `user_folders.py` | Where settings, voices and saves are kept on each system. |
 | `gui.py`, `single_instance.py` | The window; only one copy of the app runs at a time. |
+
+Every push to `main` is tested on Windows, Linux and two kinds of Mac (`.github/workflows/tests.yml`): the unit tests, the
+voices (`tools/check_voices.py`), and the real app reading a test dialog (`tools/check_app.py`).
 
 The finished mod is in `assets/autosave_mod`. Rebuilding it needs the .NET SDK and the installed game:
 

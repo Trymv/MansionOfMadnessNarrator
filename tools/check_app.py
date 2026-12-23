@@ -1,6 +1,7 @@
 """Checks the real app on this computer without the game: starts it, shows a dialog like the game's, presses R
 and looks in the app's log for the text being recognised and spoken.
 
+The dialog's window plays the part of the game: the app must see that it is in front and read only that window.
 Used by the automatic tests on GitHub. It uses a temporary home folder, so your own settings are not touched:
     python tools/check_app.py [folder for screenshots]
 """
@@ -24,13 +25,16 @@ DIALOG_LINES = (
     "and the smell of the sea fills the room.",
 )
 EXPECTED_WORDS = ("lantern", "drags", "smell of the sea")
+# The dialog runs in Python, so to the app "the game" is the program with this name.
+GAME_STAND_IN_PROGRAM = "python"
 READY_TIMEOUT_SECONDS = 180
 READING_TIMEOUT_SECONDS = 60
 SECONDS_TO_STAY_ALIVE_AFTERWARDS = 5
 
 
-def show_dialog() -> None:
-    """Runs in its own process: a black window over the whole screen with white text in the middle."""
+def show_dialog(report_path: Path) -> None:
+    """Runs in its own process: a black window over the whole screen with white text in the middle.
+    Once it has been clicked, it writes down which window the app sees in front."""
     import tkinter as tk
 
     root = tk.Tk()
@@ -41,7 +45,16 @@ def show_dialog() -> None:
     canvas.pack(fill=tk.BOTH, expand=True)
     canvas.create_text(width // 2, height * 2 // 5, text="\n".join(DIALOG_LINES), fill="white", justify=tk.CENTER,
                        font=("Times", -height // 28))
+    root.bind("<Button-1>", lambda _event: root.after(1000, report_front_window, report_path))
     root.mainloop()
+
+
+def report_front_window(report_path: Path) -> None:
+    from mom_narrator.active_window import get_active_window, is_game_window
+
+    window = get_active_window()
+    is_recognised = is_game_window(window, GAME_STAND_IN_PROGRAM) and window.has_geometry
+    report_path.write_text(json.dumps({"is_recognised": is_recognised, "window": str(window)}), encoding="utf-8")
 
 
 def wait_for(description: str, is_done: Callable[[], bool], timeout_seconds: float) -> bool:
@@ -67,6 +80,27 @@ def find_settings_folder(environment: dict) -> Path:
     return Path(completed.stdout.strip())
 
 
+def click_middle_of_screen() -> None:
+    """Brings the dialog to the front, as a player's click on the game does."""
+    import mss
+    from pynput.mouse import Button, Controller
+
+    with mss.mss() as screenshot_tool:
+        monitor = screenshot_tool.monitors[1]
+    mouse = Controller()
+    mouse.position = (monitor["left"] + monitor["width"] // 2, monitor["top"] + monitor["height"] * 3 // 4)
+    time.sleep(0.5)
+    mouse.click(Button.left)
+
+
+def is_front_window_recognised(report_path: Path) -> bool:
+    if not wait_for("the dialog can be clicked", report_path.exists, 15):
+        return False
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    print("Window in front:", report["window"])
+    return wait_for("the app recognises the program in front and its window", lambda: report["is_recognised"], 0)
+
+
 def press_read_key() -> None:
     from pynput.keyboard import Controller
 
@@ -89,9 +123,13 @@ def check_reading(app: subprocess.Popen, environment: dict, read_log: Callable[[
                         READY_TIMEOUT_SECONDS)
     time.sleep(2)
     save_screenshot(screenshot_folder, "window.png")
-    dialog = subprocess.Popen([sys.executable, __file__, "--show-dialog"], env=environment)
+    report_path = Path(environment["HOME"]) / "front-window.json"
+    dialog = subprocess.Popen([sys.executable, __file__, "--show-dialog", str(report_path)],
+                              env=dict(environment, PYTHONPATH=str(PROJECT_ROOT)))
     try:
         time.sleep(4)
+        click_middle_of_screen()
+        is_recognised_in_front = is_front_window_recognised(report_path)
         save_screenshot(screenshot_folder, "dialog.png")
         press_read_key()
         is_recognised = wait_for("the R key reads the dialog's text",
@@ -101,20 +139,20 @@ def check_reading(app: subprocess.Popen, environment: dict, read_log: Callable[[
         dialog.kill()
     time.sleep(SECONDS_TO_STAY_ALIVE_AFTERWARDS)
     is_alive = wait_for("the app is still running afterwards", lambda: app.poll() is None, 0)
-    return is_ready and is_recognised and is_spoken and is_alive
+    return is_ready and is_recognised_in_front and is_recognised and is_spoken and is_alive
 
 
 def main(arguments: List[str]) -> int:
     if arguments[:1] == ["--show-dialog"]:
-        show_dialog()
+        show_dialog(Path(arguments[1]))
         return 0
     screenshot_folder = Path(arguments[0] if arguments else "app-screenshots").resolve()
     with temporary_folder() as home_folder:
         environment = make_environment(Path(home_folder))
         settings_folder = find_settings_folder(environment)
         settings_folder.mkdir(parents=True, exist_ok=True)
-        # The test dialog is not the game, so the keys must work in front of any program.
-        (settings_folder / "settings.json").write_text(json.dumps({"only_when_game_focused": False}), encoding="utf-8")
+        (settings_folder / "settings.json").write_text(json.dumps({"game_window_title": GAME_STAND_IN_PROGRAM}),
+                                                       encoding="utf-8")
         log_path = settings_folder / "mom-narrator.log"
 
         def read_log() -> str:
