@@ -13,14 +13,14 @@ APP_DIR="$INSTALL_ROOT/app"
 VENV_DIR="$INSTALL_ROOT/venv"
 INSTALLED_REQUIREMENTS="$VENV_DIR/requirements.installed.txt"
 
-# The text recognition does not support Python 3.13 or newer. Tkinter, which draws the window, is a separate package
+# onnxruntime does not support Python 3.15 or newer. Tkinter, which draws the window, is a separate package
 # on many systems.
 is_usable_python() {
-    "$1" -c 'import sys, tkinter, ensurepip; sys.exit(0 if (3, 9) <= sys.version_info[:2] <= (3, 12) else 1)' >/dev/null 2>&1
+    "$1" -c 'import sys, tkinter, ensurepip; sys.exit(0 if (3, 9) <= sys.version_info[:2] <= (3, 14) else 1)' >/dev/null 2>&1
 }
 
 find_python() {
-    for candidate in python3.12 python3.11 python3.10 python3.9 python3; do
+    for candidate in python3.14 python3.13 python3.12 python3.11 python3.10 python3.9 python3; do
         if is_usable_python "$candidate"; then
             echo "$candidate"
             return
@@ -41,10 +41,10 @@ copy_app_files() {
 install_requirements() {
     python_command="$(find_python)"
     if [ -z "$python_command" ]; then
-        echo "MoM Narrator needs Python 3.12 with its venv and tk packages. Newer versions of Python do not work yet."
+        echo "MoM Narrator needs Python 3.9 to 3.14 with its venv and tk packages. Newer versions of Python do not work yet."
         echo "On Ubuntu and similar systems, try:"
-        echo "  sudo apt install python3.12 python3.12-venv python3.12-tk"
-        echo "If your system does not offer Python 3.12, see the Linux notes in the README."
+        echo "  sudo apt install python3 python3-venv python3-tk"
+        echo "If your system's Python is newer than 3.14, see the Linux notes in the README."
         echo "You can keep a newer Python: both can be installed at the same time. Then run this file again."
         exit 1
     fi

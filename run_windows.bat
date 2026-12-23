@@ -14,7 +14,7 @@ set "VENV_DIR=%INSTALL_ROOT%\venv"
 set "VENV_PYTHON=%VENV_DIR%\Scripts\python.exe"
 set "VENV_PYTHONW=%VENV_DIR%\Scripts\pythonw.exe"
 set "INSTALLED_REQUIREMENTS=%VENV_DIR%\requirements.installed.txt"
-set "PYTHON_DOWNLOAD_PAGE=https://www.python.org/downloads/release/python-31210/"
+set "PYTHON_DOWNLOAD_PAGE=https://www.python.org/downloads/release/python-31411/"
 set "SOURCE_DIR=%~dp0"
 set "SOURCE_DIR=%SOURCE_DIR:~0,-1%"
 
@@ -78,17 +78,17 @@ if errorlevel 1 echo Could not create the desktop shortcut. You can start the ap
 exit /b 0
 
 :find_python
-rem The text recognition does not support Python 3.13 or newer, so an older one is used even when a newer is installed.
+rem onnxruntime does not support Python 3.15 or newer, so an older one is used even when a newer is installed.
 set "PYTHON_COMMAND="
-set "VERSION_CHECK=import sys; sys.exit(0 if (3, 9) <= sys.version_info[:2] <= (3, 12) else 1)"
-for %%V in (3.12 3.11 3.10 3.9) do (
+set "VERSION_CHECK=import sys; sys.exit(0 if (3, 9) <= sys.version_info[:2] <= (3, 14) else 1)"
+for %%V in (3.14 3.13 3.12 3.11 3.10 3.9) do (
     if not defined PYTHON_COMMAND py -%%V -c "%VERSION_CHECK%" >nul 2>&1 && set "PYTHON_COMMAND=py -%%V"
 )
 if not defined PYTHON_COMMAND (
     python -c "%VERSION_CHECK%" >nul 2>&1 && set "PYTHON_COMMAND=python"
 )
 if not defined PYTHON_COMMAND (
-    echo MoM Narrator needs Python 3.12. Newer versions of Python do not work yet.
+    echo MoM Narrator needs Python 3.14, or an older one from 3.9 on. Newer versions do not work yet.
     echo Download "Windows installer (64-bit)" at the bottom of this page, and install it:
     echo   %PYTHON_DOWNLOAD_PAGE%
     echo If you have a newer Python, you can keep it: both can be installed at the same time.
