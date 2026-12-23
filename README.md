@@ -156,19 +156,22 @@ saves every few minutes while you play and keeps the earlier versions, so you ca
    [Python 3.14](https://www.python.org/downloads/release/python-31411/): choose "Windows installer (64-bit)" at the
    bottom of that page. Python 3.15 and newer do not work yet, because the text recognition does not support them. If you
    have one you can keep it: both can be installed at the same time.
-2. Double-click `run_windows.bat`. It copies the app to `%LOCALAPPDATA%\mom-narrator\app`, installs what it needs
+2. Download the `MoM-Narrator` zip from the [latest release](https://github.com/Trymv/MansionOfMadnessNarrator/releases/latest), unzip it and
+   double-click `run_windows.bat`. It copies the app to `%LOCALAPPDATA%\mom-narrator\app`, installs what it needs
    (a few minutes the first time), puts a **MoM Narrator** shortcut on your desktop and starts the app.
    If setup fails or gets interrupted, just run the file again.
 3. From then on, start the app with the desktop shortcut. The downloaded folder is no longer needed.
 
 ### Updating
 
-Download the new version and double-click its `run_windows.bat` (Linux: `run_linux.sh`, Mac: `run_macos.sh`, as when installing). It closes the app if it
+Download the new `MoM-Narrator` zip from the [latest release](https://github.com/Trymv/MansionOfMadnessNarrator/releases/latest), unzip it, and double-click its `run_windows.bat` (Linux: `run_linux.sh`, Mac: `run_macos.sh`, as when installing). It closes the app if it
 is running, replaces the old app files, reinstalls packages only if the new version needs different ones, and
 starts the new version. Your settings are kept: they are stored separately, in `%APPDATA%\mom-narrator`
 (Linux: `~/.config/mom-narrator`), which the update never touches.
 
 ### Linux
+
+Download the `MoM-Narrator` zip from the [latest release](https://github.com/Trymv/MansionOfMadnessNarrator/releases/latest), unzip it, and run this in its folder:
 
 ```sh
 sudo apt install python3 python3-venv python3-tk xdotool espeak-ng   # or your distro's equivalents
@@ -196,7 +199,7 @@ have a Mac and the game, please try the [checklist](docs/mac-checklist.md) and t
 
 1. Install **Python 3.12** with the [macOS installer from python.org](https://www.python.org/downloads/release/python-31210/).
    On a Mac, newer versions are not supported yet.
-2. Download and unzip MoM Narrator. Open **Terminal**, type `sh` and a space, drag `run_macos.sh` from the unzipped folder
+2. Download the `MoM-Narrator` zip from the [latest release](https://github.com/Trymv/MansionOfMadnessNarrator/releases/latest) and unzip it. Open **Terminal**, type `sh` and a space, drag `run_macos.sh` from the unzipped folder
    into the Terminal window, and press Enter. The first time takes a few minutes.
 3. macOS asks for two permissions: **Screen Recording**, to see the game's text, and **Input Monitoring**, so the keys work
    while you play. Turn both on for **Terminal** in *System Settings > Privacy & Security*, then close MoM Narrator and
