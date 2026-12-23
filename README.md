@@ -142,7 +142,9 @@ saves every few minutes while you play and keeps the earlier versions, so you ca
 
 ### Windows
 
-1. Install [Python](https://www.python.org/downloads/) 3.9 or newer (tick "Add python.exe to PATH").
+1. Install [Python 3.12](https://www.python.org/downloads/release/python-31210/): choose "Windows installer (64-bit)" at
+   the bottom of that page. Python 3.9 to 3.11 work too, but 3.13 and newer do not yet, because the text recognition does
+   not support them. If you already have a newer Python you can keep it: both can be installed at the same time.
 2. Double-click `run_windows.bat`. It copies the app to `%LOCALAPPDATA%\mom-narrator\app`, installs what it needs
    (a few minutes the first time), puts a **MoM Narrator** shortcut on your desktop and starts the app.
    If setup fails or gets interrupted, just run the file again.
@@ -167,6 +169,10 @@ applications menu and the desktop, and starts it.
 
 Linux notes:
 
+- Python 3.9 to 3.12 is needed; 3.13 and newer do not work yet, because the text recognition does not support them.
+  If your system's own Python is newer, install 3.12 beside it: `sudo apt install python3.12 python3.12-venv python3.12-tk`,
+  or, if your system does not offer it, `uv python install 3.12` with [uv](https://docs.astral.sh/uv/).
+  `run_linux.sh` finds it by itself.
 - Global keys and screenshots need an **X11** session (or XWayland for the game). Pure Wayland sessions
   block programs from reading keys and the screen of other programs.
 - `xdotool` lets the app find the game window; without it, keys always work and the whole monitor is read.
@@ -194,6 +200,8 @@ Mac notes:
 - The System voices are the Mac's own: Samantha and Daniel, unless you choose others in the settings file.
 
 ### Manual install (any system)
+
+Use Python 3.9 to 3.12:
 
 ```sh
 python -m venv .venv
