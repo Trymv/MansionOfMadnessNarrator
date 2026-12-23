@@ -230,3 +230,9 @@ def test_the_steam_message_at_the_start_of_the_game_is_skipped():
     assert is_game_menu(ScreenText("Aces Steam featuresfrom the"))
     assert is_game_menu(ScreenText("Access Steam features from the in-game overlay"))
     assert not is_game_menu(ScreenText("Steam rises from the pipes and features of a face appear."))
+
+
+def test_the_reminder_to_move_into_the_explored_area_is_skipped_but_a_longer_text_is_read():
+    reminder = "You may move 1 space into the explored area."
+    assert is_game_menu(ScreenText(reminder, ["Continue"], [reminder, "Continue"]))
+    assert not is_game_menu(ScreenText(reminder + " A cold wind blows out the candles.", ["Continue"]))

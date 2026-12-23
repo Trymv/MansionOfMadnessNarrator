@@ -58,6 +58,8 @@ MENU_TEXT_STARTS = (
     "resume saved game", "mansions of madness", "end the investigator phase", "end the mythos phase", "return to scenario selection",
     "investigators begin the scenario with the following", "resolve an evade check",
 )
+# The rules reminder after exploring. It must be the whole text, so a story that goes on after it is still read.
+EXPLORED_AREA_REMINDER_PATTERN = re.compile(r"you may move \w+ spaces? into the explored area")
 
 
 # Steam's message when the game starts: "Access Steam features from the ...". Compared without spaces, because OCR
@@ -79,6 +81,10 @@ def is_same_text(first_text: str, second_text: str) -> bool:
     return difflib.SequenceMatcher(None, first_text, second_text).ratio() >= SAME_TEXT_MINIMUM_SIMILARITY
 
 
+def is_explored_area_reminder(text: str) -> bool:
+    return EXPLORED_AREA_REMINDER_PATTERN.fullmatch(normalize_text(text)) is not None
+
+
 def is_quote_author_line(line: str) -> bool:
     is_short = len(line.split()) <= MAXIMUM_QUOTE_AUTHOR_LINE_WORDS
     return is_short and QUOTE_AUTHOR_LINE_PATTERN.match(line) is not None
@@ -92,7 +98,8 @@ def is_game_menu(screen_text: ScreenText) -> bool:
     is_loading_screen_quote = any(is_quote_author_line(line) for line in all_lines)
     is_puzzle = any(PUZZLE_COUNTER_LINE_PATTERN.match(line) for line in all_lines)
     return (has_menu_marker_line or is_menu_text or is_loading_screen_quote or is_puzzle
-            or screen_text.is_story_page or is_steam_message(screen_text.main_text))
+            or screen_text.is_story_page or is_steam_message(screen_text.main_text)
+            or is_explored_area_reminder(screen_text.main_text))
 
 
 class TextStatus(Enum):
