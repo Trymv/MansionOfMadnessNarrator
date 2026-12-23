@@ -87,3 +87,9 @@ def test_two_dots_are_read_as_three():
 ])
 def test_lost_or_extra_signs_in_a_skill_test_are_fixed(misread, expected):
     assert fix_misread_punctuation(misread) == expected
+
+
+def test_a_skill_name_that_landed_after_its_bonus_goes_in_front_of_it():
+    assert fix_misread_punctuation("Damage (+1 Agility negates).") == "Damage (Agility +1 negates)."
+    assert fix_misread_punctuation("breath (+l Will).") == "breath (Will +1)."
+    assert fix_misread_punctuation("Damage (Agility +1 negates).") == "Damage (Agility +1 negates)."

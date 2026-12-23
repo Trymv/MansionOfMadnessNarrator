@@ -44,6 +44,9 @@ SKILL_TEST_SEPARATOR_PATTERN = re.compile(rf"\(({SKILL_NAMES})[^\w\s()+-]?;?\s*(
 # OCR can read an icon followed by a bonus as junk inside the brackets, so the skill name lands in front:
 # "forehead Strength (<+1)" -> "forehead (Strength +1)".
 SKILL_BEFORE_BONUS_PATTERN = re.compile(rf"\b({SKILL_NAMES})\s*\(\s*[^\w\s]*?\s*(?=[+-]\d)")
+# OCR can skip an icon without leaving a gap, "(+1 negates)", so the skill name lands after its bonus:
+# "(+1 Agility negates)" -> "(Agility +1 negates)". The game always puts the icon first.
+SKILL_AFTER_BONUS_PATTERN = re.compile(rf"\(\s*([+-]\s*(?:\d|[Il|]))\s+({SKILL_NAMES})\b")
 # OCR can also read the edge of an icon as an extra letter or sign before its bonus, and the 1 as a letter:
 # "(Observation O+l negates)" -> "(Observation +1 negates)".
 SKILL_BONUS_IN_BRACKETS_PATTERN = re.compile(rf"\(({SKILL_NAMES})\s+[^\s()+-]{{0,2}}\s*([+-])\s*(\d|[Il|])(?!\w)")
@@ -68,6 +71,7 @@ def fix_misread_numbers(text: str) -> str:
 
 def fix_misread_punctuation(text: str) -> str:
     text = DOUBLED_OPENING_PARENTHESIS_PATTERN.sub("(", text)
+    text = SKILL_AFTER_BONUS_PATTERN.sub(r"(\g<2> \g<1>", text)
     text = SKILL_TEST_WITHOUT_PARENTHESIS_PATTERN.sub(r"(\g<1>", text)
     text = SKILL_TEST_SEPARATOR_PATTERN.sub(r"(\g<1>; ", text)
     text = SKILL_BEFORE_BONUS_PATTERN.sub(r"(\g<1> ", text)
