@@ -26,6 +26,7 @@ from .settings import (
     reset_hotkeys_to_defaults, reset_to_defaults,
 )
 from .speech_planner import Voice
+from .text_box_shortcuts import add_text_box_shortcuts
 
 WINDOW_TITLE = "MoM Narrator"
 # Where the Mac version of the game keeps its save is not known yet, so nothing may touch it.
@@ -118,6 +119,7 @@ class NarratorWindow:
         self._set_window_icon()
         self.root.minsize(MINIMUM_WINDOW_WIDTH, MINIMUM_WINDOW_HEIGHT)
         self._status_text = tk.StringVar(value="Starting...")
+        add_text_box_shortcuts(self.root)
         self._build_widgets()
         self._fit_window_to_screen()
         self.root.after(QUEUE_POLL_MILLISECONDS, self._process_queued_messages)

@@ -80,7 +80,8 @@ Tick **Auto read** in the window (off by default) to have new text read without 
 
 **What was read**, at the bottom of the window, lists the last 2000 sentences since the app was started. Type in its
 **Search** box to find one: every match is marked, starting at the newest. Press **Enter** or the up arrow for older matches,
-and **Shift+Enter** or the down arrow for newer ones. **Esc** clears the search. The reading keys do nothing while you type in
+and **Shift+Enter** or the down arrow for newer ones. **Esc** clears the search. **Ctrl+Backspace** removes a whole word, and
+**Ctrl+A** or **Alt+A** selects all text in the box. The reading keys do nothing while you type in
 the box; they work again when you click somewhere else or go back to the game. Older sessions are in `mom-narrator.log` in the
 settings folder.
 
@@ -319,6 +320,7 @@ which writes `assets/app_icon.png` and `assets/app_icon.ico`.
 | `mom_narrator/app.py` | Wires everything together. |
 | `hotkeys.py` | Global keys (pynput). |
 | `read_text_panel.py` | The What was read list and its search bar. |
+| `text_box_shortcuts.py` | Ctrl+Backspace, Ctrl+A and the like in every text box. |
 | `scrollable_frame.py` | Lets the window's contents scroll when the window is too small. |
 | `key_dialog.py` | The popup that asks for a new key when a key is clicked in the window. |
 | `auto_reader.py` | Auto read: watches the screen and reads new, settled text. |
