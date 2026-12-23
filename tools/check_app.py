@@ -18,6 +18,7 @@ from typing import Callable, List
 from temporary_folder import temporary_folder
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
 
 DIALOG_LINES = (
     "The lantern flickers as you step into the cellar.",
@@ -84,10 +85,10 @@ def find_settings_folder(environment: dict) -> Path:
 
 def click_middle_of_screen() -> None:
     """Brings the dialog to the front, as a player's click on the game does."""
-    import mss
+    from mom_narrator.screen_capture import open_screenshot_tool
     from pynput.mouse import Button, Controller
 
-    with mss.mss() as screenshot_tool:
+    with open_screenshot_tool() as screenshot_tool:
         monitor = screenshot_tool.monitors[1]
     mouse = Controller()
     mouse.position = (monitor["left"] + monitor["width"] // 2, monitor["top"] + monitor["height"] * 3 // 4)
@@ -104,17 +105,21 @@ def is_front_window_recognised(report_path: Path) -> bool:
 
 
 def press_read_key() -> None:
+    if sys.platform.startswith("linux"):
+        # On Linux, pynput sends a key to one window only, where the app's global keys cannot see it.
+        subprocess.run(["xdotool", "key", "r"], check=True)
+        return
     from pynput.keyboard import Controller
 
     Controller().tap("r")
 
 
 def save_screenshot(folder: Path, name: str) -> None:
-    import mss
     import mss.tools
+    from mom_narrator.screen_capture import open_screenshot_tool
 
     folder.mkdir(parents=True, exist_ok=True)
-    with mss.mss() as screenshot_tool:
+    with open_screenshot_tool() as screenshot_tool:
         screenshot = screenshot_tool.grab(screenshot_tool.monitors[1])
         mss.tools.to_png(screenshot.rgb, screenshot.size, output=str(folder / name))
 

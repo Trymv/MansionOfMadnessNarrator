@@ -9,9 +9,14 @@ import numpy as np
 from .active_window import ActiveWindow
 
 
+def open_screenshot_tool():
+    """mss renamed mss.mss to mss.MSS and will remove the old name; older versions only have the old one."""
+    return mss.MSS() if hasattr(mss, "MSS") else mss.mss()
+
+
 def capture_screen(game_window: Optional[ActiveWindow], monitor_index: int) -> np.ndarray:
     """Returns a BGR image of the game window when its position is known, else of the monitor."""
-    with mss.mss() as screenshot_tool:
+    with open_screenshot_tool() as screenshot_tool:
         if game_window is not None and game_window.has_geometry:
             region = {
                 "left": game_window.left, "top": game_window.top,
